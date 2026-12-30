@@ -13,6 +13,7 @@ import time
 
 from sqlmodel import select
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.error import NetworkError
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
 from . import agent, broker, dca, engine, plan, proposals, reserve
@@ -73,6 +74,8 @@ async def _reply_long(update: Update, text: str):
 
 
 _last_error: str | None = None
+_retry_task: asyncio.Task | None = None
+RETRY_SECONDS = 60  # after a network error at startup (e.g. Wi-Fi not up yet after login / sleep)
 _pairing: tuple[str, float] | None = None  # (code, expires_at) created from the dashboard Settings page
 
 
@@ -440,6 +443,8 @@ async def start() -> Application | None:
         log.warning("Telegram bot failed to start: %s", e)
         _last_error = f"{type(e).__name__}: {e}"
         _app = None
+        if isinstance(e, NetworkError):
+            _schedule_retry()
         return None
     _last_error = None
     engine.register_notifier(_send)
@@ -447,8 +452,25 @@ async def start() -> Application | None:
     return _app
 
 
+def _schedule_retry() -> None:
+    global _retry_task, _last_error
+
+    async def later():
+        global _retry_task
+        await asyncio.sleep(RETRY_SECONDS)
+        _retry_task = None
+        await start()
+
+    if _retry_task is None:
+        _last_error = f"{_last_error} (retrying every {RETRY_SECONDS:g}s)"
+        _retry_task = asyncio.get_running_loop().create_task(later())
+
+
 async def stop() -> None:
-    global _app
+    global _app, _retry_task
+    if _retry_task:
+        _retry_task.cancel()
+        _retry_task = None
     if _app:
         try:
             await _app.updater.stop()
