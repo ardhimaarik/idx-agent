@@ -131,3 +131,9 @@ export type DcaBacktest = {
     ihsg_final: number; ihsg_irr_pct: number | null; dividends: number; reserve: number; max_drawdown_pct: number;
     late_start: Record<string, string>; no_data: string[] };
 };
+export type ScreenRow = {
+  ticker: string; name: string; sector: string; market_cap: number | null; value60: number; roe: number | null; pe: number | null;
+  nd_ebitda: number | null; dividend_yield: number | null; price: number | null; fair: number | null; buy_below: number | null;
+  discount_pct: number | null; zone: "buy" | "fair" | "above fair" | null; fails: string[]; status: "model" | "watchlist" | "universe" | "new";
+};
+export type ScreenResult = { ran_at: string; des_count: number; priced: number; liquid: number; passed: number; rows: ScreenRow[] };

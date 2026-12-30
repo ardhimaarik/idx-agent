@@ -222,3 +222,18 @@ def corporate_actions(ticker: str) -> dict[str, list[tuple[str, float]]]:
                 "splits": [(str(d.date()), float(v)) for d, v in spl.items() if v > 0]}
 
     return _cached(f"ca:{sym}", 12 * 3600, load)
+
+
+def last_period_end(ticker: str):
+    """End date of the latest quarterly statement Yahoo has (a new one appears ~1 month after the quarter). Cached 24h."""
+    sym = to_yahoo(ticker)
+
+    def load():
+        try:
+            cols = yf.Ticker(sym).quarterly_income_stmt.columns
+            return max(cols).date() if len(cols) else None
+        except Exception as e:  # yfinance raises many things on bad symbols
+            log.warning("quarterly statements %s failed: %s", sym, e)
+            return None
+
+    return _cached(f"qe:{sym}", 24 * 3600, load)

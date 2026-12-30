@@ -7,7 +7,7 @@ import logging
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from . import agent, corporate_actions, data, dca, des_sync, engine, plan, reserve
+from . import agent, corporate_actions, data, dca, des_sync, engine, plan, research_refresh, reserve, screener
 from .config import get_settings
 from .db import add_alert, now_wib
 
@@ -84,6 +84,18 @@ def job_des_sync():
                                                        "DES sync disabled"))
 
 
+def job_screen():
+    """Twice a year, after the DES update: rank liquid quality DES stocks as watchlist candidates."""
+    out = _safe("screen", screener.run)
+    if isinstance(out, dict) and "rows" in out:
+        engine.notify(screener.summary(out))
+
+
+def job_research_refresh():
+    """Weekly: refresh up to 3 stale research reports on holdings (new results, big price move, old)."""
+    _report("research_refresh", research_refresh.run)
+
+
 def job_reminder(text: str):
     add_alert(text, "info")
     engine.notify(text)
@@ -97,6 +109,10 @@ def start() -> BackgroundScheduler:
     sched.add_job(job_close, CronTrigger(day_of_week=weekdays, hour=16, minute=20, timezone=TZ), id="close")
     # Monday 07:00, before the weekly review, so the review already reflects any DES change
     sched.add_job(job_des_sync, CronTrigger(day_of_week="mon", hour=7, minute=0, timezone=TZ), id="des_sync")
+    # first Monday of June / December, after the weekly DES sync has picked up the new list
+    sched.add_job(job_screen, CronTrigger(month="6,12", day="1-7", day_of_week="mon", hour=8, timezone=TZ),
+                  id="shariah_screen")
+    sched.add_job(job_research_refresh, CronTrigger(day_of_week="sat", hour=10, timezone=TZ), id="research_refresh")
     sched.add_job(job_weekly_review, CronTrigger(day_of_week="mon", hour=7, minute=30, timezone=TZ), id="weekly_review")
     sched.add_job(job_reminder, CronTrigger(month="1,4,7,10", day=7, hour=19, timezone=TZ), id="quarterly_review",
                   args=["📅 Quarterly review (2h): read each holding's latest results, update fair value / buy zones, "

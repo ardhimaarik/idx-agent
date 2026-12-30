@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from . import (agent, broker, corporate_actions, data, dca, dca_backtest, des_sync, engine, envfile, health, plan, proposals, reserve, scheduler, shariah,
-               research_score, simulate, telegram_bot, valuation)
+               research_refresh, research_score, screener, simulate, telegram_bot, valuation)
 from .config import get_settings
 from .db import (Alert, EquitySnapshot, JournalEntry, Order, Research, Signal, WatchItem, engine as db_engine,
                  get_session, journal, set_setting)
@@ -120,6 +120,24 @@ def backtest_dca(years: int = 10):
     out = dca_backtest.run_live(years)
     out["months"] = [{k: m[k] for k in ("date", "contributed", "nav", "ihsg_nav")} for m in out["months"]]
     return out
+
+
+@app.get("/api/screen")
+def screen_last():
+    return {"running": screener._running.locked(), "result": screener.last()}
+
+
+@app.post("/api/screen/run")
+def screen_run():
+    return {"started": screener.run_background()}
+
+
+@app.post("/api/screen/{ticker}/watch")
+def screen_watch(ticker: str):
+    try:
+        return {"message": screener.watch(ticker)}
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
 
 
 @app.get("/api/health")
@@ -462,7 +480,8 @@ JOBS = {"scan": engine.scan_swing, "rebalance": lambda: engine.rebalance_core(fo
         "monitor": engine.monitor_positions, "snapshot": lambda: str(engine.snapshot_equity()["equity"]),
         "dca": lambda: dca.run_monthly(force=True), "reserve": reserve.run_daily, "checks": plan.run_checks,
         "review": plan.weekly_review, "des_sync": lambda: des_sync.run(force=True),
-        "dividends": lambda: corporate_actions.run() or "No new dividends or splits for your holdings."}
+        "dividends": lambda: corporate_actions.run() or "No new dividends or splits for your holdings.",
+        "research_refresh": lambda: research_refresh.run() or "All holdings' research is current."}
 
 
 @app.post("/api/jobs/{name}")
