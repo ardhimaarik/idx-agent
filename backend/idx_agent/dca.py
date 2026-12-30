@@ -4,7 +4,8 @@ Each month (within the first DCA_WINDOW_DAYS business days):
   1. deposit MONTHLY_CONTRIBUTION into the paper account and accrue reserve yield;
   2. top up the tactical reserve (15% of the contribution until it reaches 10% of NAV,
      or immediately to target if it fell below the 4% floor outside a bear episode);
-  3. spend the remaining cash on the most *underweight* model holdings, in whole lots.
+  3. spend the remaining cash on the most *underweight* model holdings, in whole lots; between holdings
+     that are about equally underweight, one in its valuation buy zone goes first (BUY_ZONE_TIE_BAND).
 
 Underweight-first buying gives two of the deck's rules for free: expensive lots are
 bought every 2-3 months once enough gap has built up (cadence), and money left over
@@ -16,10 +17,13 @@ from __future__ import annotations
 
 from datetime import date
 
-from . import broker, data, proposals, shariah
+from . import broker, data, proposals, shariah, valuation
 from .config import get_settings
 from .db import Account, ReserveState, add_alert, now_wib, session
 from .idx_rules import LOT_SIZE
+
+
+BUY_ZONE_TIE_BAND = 0.05  # a buy-zone stock beats one at most 5% of target more underweight
 
 
 def lot_cost(price: float, fee_pct: float) -> float:
@@ -27,11 +31,12 @@ def lot_cost(price: float, fee_pct: float) -> float:
 
 
 def allocate(budget: float, targets: dict[str, float], values: dict[str, float], prices: dict[str, float],
-             nav: float, fee_pct: float = 0.15) -> dict[str, int]:
+             nav: float, fee_pct: float = 0.15, in_zone: set[str] = frozenset()) -> dict[str, int]:
     """Greedy underweight-first allocation in whole lots.
 
     targets: ticker -> target % of NAV. values: ticker -> current market value.
     A lot is bought only while the holding is below target by at least half a lot.
+    in_zone: tickers in their valuation buy zone; they win near-ties (BUY_ZONE_TIE_BAND).
     """
     vals = {t: values.get(t, 0.0) for t in targets}
     out: dict[str, int] = {}
@@ -48,7 +53,7 @@ def allocate(budget: float, targets: dict[str, float], values: dict[str, float],
             gap = tv - vals[t]
             if gap < 0.5 * px * LOT_SIZE:
                 continue
-            score = gap / tv  # relative underweight
+            score = gap / tv + (BUY_ZONE_TIE_BAND if t in in_zone else 0.0)  # relative underweight
             if score > best_score:
                 best, best_score = t, score
         if best is None:
@@ -171,7 +176,8 @@ def run_monthly(force: bool = False) -> str:
     targets = {t.ticker: t.target_pct for t in shariah.model_portfolio() if shariah.is_eligible(t.ticker)[0]}
     prices = prices_for(list(targets))
     budget = pf["cash"] * 0.998  # keep a small buffer for tick rounding
-    plan = allocate(budget, targets, values, prices, pf["equity"], cfg.buy_fee_pct)
+    in_zone = {t for t in prices if valuation.value(t).get("zone") == "buy"}
+    plan = allocate(budget, targets, values, prices, pf["equity"], cfg.buy_fee_pct, in_zone)
 
     batch = f"DCA-{month}"
     lines = [f"🗓 DCA {month}: +Rp{contrib:,.0f} contributed, Rp{topup:,.0f} → reserve"
@@ -187,7 +193,8 @@ def run_monthly(force: bool = False) -> str:
     for t, lots in sorted(plan.items(), key=lambda kv: -kv[1] * prices[kv[0]]):
         gap_pct = targets[t] - values.get(t, 0) / pf["equity"] * 100
         p = proposals.create(kind="DCA", side="BUY", ticker=t, lots=lots, est_price=prices[t], bucket=tgt[t].bucket,
-                             batch=batch, reason=f"DCA underweight {gap_pct:.1f}pp vs target {targets[t]:g}%")
+                             batch=batch, reason=f"DCA underweight {gap_pct:.1f}pp vs target {targets[t]:g}%"
+                                    + (" · in buy zone" if t in in_zone else ""))
         created.append(p)
     spend = sum(p.lots * p.est_price * LOT_SIZE for p in created)
     if created:

@@ -313,3 +313,16 @@ def test_buy_zone_alert_once_and_only_for_eligible(market, monkeypatch):
     assert "TLKM" in out and "UNVR" not in out and "PGAS" not in out
     assert "Rp2,550" in out
     assert plan.buy_zone_check() == []  # not again within 30 days
+
+
+def test_buy_zone_breaks_near_ties_only():
+    t, p = {"A": 10, "B": 10}, {"A": 1000, "B": 1000}
+    one_lot = 100_000
+    assert dca.allocate(one_lot, t, {}, p, 10_000_000, 0) == {"A": 1}  # plain tie: first listed
+    assert dca.allocate(one_lot, t, {}, p, 10_000_000, 0, in_zone={"B"}) == {"B": 1}  # tie → buy-zone stock
+    # B is 3% of target less underweight than A → still within the band, B wins
+    assert dca.allocate(one_lot, t, {"B": 30_000}, p, 10_000_000, 0, in_zone={"B"}) == {"B": 1}
+    # B is 20% of target less underweight → A is clearly more underweight and wins
+    assert dca.allocate(one_lot, t, {"B": 200_000}, p, 10_000_000, 0, in_zone={"B"}) == {"A": 1}
+    # being in the zone never buys a stock that is at target
+    assert dca.allocate(one_lot, {"B": 10}, {"B": 1_000_000}, {"B": 1000}, 10_000_000, 0, in_zone={"B"}) == {}
