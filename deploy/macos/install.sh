@@ -1,8 +1,9 @@
 #!/bin/sh
 # Run IDX Agent as macOS login services (launchd): both start at login and restart if they crash.
-#   backend   : uv run idx-agent serve        (API :8000, scheduler, Telegram bot)
+#   backend   : uv run idx-agent serve        (API :8000, scheduler, Telegram bot), under `caffeinate -s`:
+#               the Mac doesn't sleep while plugged in (display still sleeps; on battery it sleeps as usual)
 #   dashboard : npm run build && npm start    (http://localhost:3000)
-# Logs: backend/data/logs/. Remove with ./uninstall.sh. Nothing runs while the Mac sleeps.
+# Logs: backend/data/logs/. Remove with ./uninstall.sh. Nothing runs while the Mac sleeps (e.g. on battery).
 set -eu
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 AGENTS="$HOME/Library/LaunchAgents"
@@ -34,6 +35,6 @@ PLIST
   echo "installed $1"
 }
 
-write local.idx-agent.backend "$REPO/backend" "exec '$UV' run idx-agent serve"
+write local.idx-agent.backend "$REPO/backend" "exec /usr/bin/caffeinate -s '$UV' run idx-agent serve"
 write local.idx-agent.dashboard "$REPO/dashboard" "'$NPM' run build && exec '$NPM' run start"
 echo "Logs: $LOGS  ·  status: launchctl list | grep idx-agent"

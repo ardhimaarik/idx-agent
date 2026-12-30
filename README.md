@@ -79,9 +79,9 @@ CLI: `uv run idx-agent plan | dca | reserve | checks | review | proposals | appr
 
 `deploy/macos/install.sh` registers the backend and the dashboard as launchd login services: they start when
 you log in and restart if they crash. Logs go to `backend/data/logs/`; `deploy/macos/uninstall.sh` removes them.
-Stop any `idx-agent serve` / `npm run dev` you started by hand first (same ports). Nothing runs while the Mac is
-asleep, so the 16:20 close job needs the Mac awake then; for true 24/7, run the same commands on an always-on
-machine (a small VPS or a mini PC).
+Stop any `idx-agent serve` / `npm run dev` you started by hand first (same ports). The backend runs under
+`caffeinate -s`, so the Mac doesn't sleep while plugged in (the display still does). On battery it sleeps as usual
+and nothing runs then; for true 24/7, run the same commands on an always-on machine (a small VPS or a mini PC).
 
 ## How the plan works
 
