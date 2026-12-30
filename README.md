@@ -75,6 +75,14 @@ The `jii70` column is still manual: idx.co.id blocks scripted downloads, so upda
 
 CLI: `uv run idx-agent plan | dca | reserve | checks | review | proposals | approve <P-0001|BATCH> | brief | portfolio | research TLKM | reset | telegram-setup | llm-check | des-sync`
 
+### Keep it running (macOS)
+
+`deploy/macos/install.sh` registers the backend and the dashboard as launchd login services: they start when
+you log in and restart if they crash. Logs go to `backend/data/logs/`; `deploy/macos/uninstall.sh` removes them.
+Stop any `idx-agent serve` / `npm run dev` you started by hand first (same ports). Nothing runs while the Mac is
+asleep, so the 16:20 close job needs the Mac awake then; for true 24/7, run the same commands on an always-on
+machine (a small VPS or a mini PC).
+
 ## How the plan works
 
 | Piece | Behaviour |
