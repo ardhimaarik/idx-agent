@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { Check, ShieldAlert, X } from "lucide-react";
 import {
   api, num, pct, post, rp, tone, when,
-  type Health, type JournalEntry, type Plan, type Proposal,
+  type Health, type JournalEntry, type Plan, type Proposal, type Valuation,
 } from "@/lib/api";
 import { Badge, Btn, Panel, Stat } from "./ui";
+import { ZONE_CLS } from "./ValueViews";
 
 type RunFn = (key: string, fn: () => Promise<unknown>, ok?: (r: any) => string) => Promise<void>;
 
@@ -74,6 +75,7 @@ export function HealthPanel({ tick }: { tick: number }) {
 
 export function PlanView({ tick, run, busy, openStock }: { tick: number; run: RunFn; busy: string | null; openStock: (t: string) => void }) {
   const [plan, err] = useLoad<Plan>("/plan", tick);
+  const [vals] = useLoad<Valuation[]>("/valuation", 0); // slow on first load (~30 s), cached 6 h server-side
   if (err) return <div className="text-sm text-down">{err}</div>;
   if (!plan) return <div className="text-muted">Loading plan…</div>;
   const rs = plan.reserve_state;
@@ -174,7 +176,7 @@ export function PlanView({ tick, run, busy, openStock }: { tick: number; run: Ru
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-xs uppercase tracking-wider text-muted">
-              <tr>{["Ticker", "Bucket", "Sector", "Target", "Actual", "Drift", "", "Lots", "P/L", "Shariah"].map((h, i) => <th key={i} className="pb-2 pr-4 font-medium">{h}</th>)}</tr>
+              <tr>{["Ticker", "Bucket", "Sector", "Target", "Actual", "Drift", "", "Lots", "P/L", "Value", "Shariah"].map((h, i) => <th key={i} className="pb-2 pr-4 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody className="num">
               {model.map((h) => (
@@ -191,6 +193,12 @@ export function PlanView({ tick, run, busy, openStock }: { tick: number; run: Ru
                   <td className="w-28 pr-4"><TargetBar actual={h.actual_pct} target={h.target_pct} max={15} color={BUCKET_COLOR[h.bucket]} /></td>
                   <td className="pr-4">{h.lots || "–"}{h.pending > 0 && <span className="ml-1 text-xs text-warn">+{h.pending}p</span>}</td>
                   <td className={`pr-4 ${tone(h.unrealized_pct)}`}>{pct(h.unrealized_pct, 1)}</td>
+                  <td className="pr-4 font-sans">{(() => {
+                    const v = vals?.find((x) => x.ticker === h.ticker);
+                    if (!vals) return <span className="text-xs text-muted">…</span>;
+                    if (!v?.zone) return <span className="text-xs text-muted" title={v?.notes.join(" · ")}>n/a</span>;
+                    return <span title={`fair ${rp(v.fair ?? 0)} · buy below ${rp(v.buy_below ?? 0)}`}><Badge cls={ZONE_CLS[v.zone]}>{v.zone}</Badge></span>;
+                  })()}</td>
                   <td className="font-sans">
                     {!h.eligible ? <Badge cls="bg-down/15 text-down">not eligible</Badge>
                       : h.verified ? <Badge cls="bg-up/15 text-up">DES ✓</Badge> : <Badge cls="bg-warn/15 text-warn">seed</Badge>}
