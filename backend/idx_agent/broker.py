@@ -142,6 +142,38 @@ def buy(ticker: str, lots: int, *, bucket: str | None = None, stop_loss: float |
     return fill
 
 
+def exercise_rights(ticker: str, lots: int, price: float, *, source: str = "manual", reason: str = "") -> Fill:
+    """Exercise rights (HMETD): buy new shares at the fixed exercise price. Not an exchange trade, so the
+    market-price, tick and auto-rejection checks don't apply; the plan guards do. No trading fee."""
+    ticker = ticker.upper()
+    pf = portfolio()
+    held = next((p for p in pf["positions"] if p["ticker"] == ticker), None)
+    if not held:
+        raise OrderError(f"No open position in {ticker}: rights go to existing holders")
+    why = guards.check(guards.GuardContext(guards.OrderIntent("BUY", ticker, lots, price, held["bucket"], source), pf))
+    if why:
+        raise OrderError(why)
+    gross = price * lots * LOT_SIZE
+    if gross > pf["cash"]:
+        raise OrderError(f"Insufficient cash: need {gross:,.0f}, have {pf['cash']:,.0f}")
+    with session() as s:
+        acct = s.get(Account, 1)
+        acct.cash -= gross
+        pos = s.exec(select(Position).where(Position.ticker == ticker)).first()
+        shares = lots * LOT_SIZE
+        pos.avg_price = (pos.avg_price * pos.shares + price * shares) / (pos.shares + shares)
+        pos.shares += shares
+        order = Order(ticker=ticker, side="BUY", lots=lots, price=price, fee=0.0, bucket=pos.bucket,
+                      reason=reason, source=source)
+        s.add_all([pos, order, acct])
+        s.commit()
+        s.refresh(order)
+    fill = Fill(order.id, ticker, "BUY", lots, price, 0.0)
+    add_alert(f"[{source}] rights exercised: {fill.text()} — {reason}".strip(" —"), "trade")
+    journal(f"Rights exercised: {fill.text()} — {reason}".strip(" —"), ticker=ticker, kind="trade")
+    return fill
+
+
 def sell(ticker: str, lots: int | None = None, *, source: str = "manual", reason: str = "",
          limit_price: float | None = None, trigger: str = "") -> Fill:
     cfg = get_settings()

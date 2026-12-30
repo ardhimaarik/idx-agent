@@ -393,6 +393,21 @@ def list_proposals(status: str | None = None, limit: int = 100):
     return [proposals.as_dict(p) for p in proposals.recent(limit, status)]
 
 
+class RightsIn(BaseModel):
+    ticker: str
+    old: int  # shares held per ...
+    new: int  # ... new shares offered
+    price: float  # exercise price (Rp)
+
+
+@app.post("/api/rights")
+def rights_issue(body: RightsIn):
+    try:
+        return proposals.as_dict(proposals.rights_issue(body.ticker, body.old, body.new, body.price))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
 @app.post("/api/proposals/{pid}/approve")
 def approve_proposal(pid: int):
     try:

@@ -3,10 +3,11 @@
 from datetime import timedelta
 
 import pytest
+from sqlmodel import select
 
 from idx_agent import broker, data, dca, plan, proposals, reserve, shariah
 from idx_agent.config import get_settings
-from idx_agent.db import JournalEntry, WatchItem, now_wib, session
+from idx_agent.db import Account, JournalEntry, Order, Position, WatchItem, now_wib, session
 
 BOOK = {"TLKM": 3000.0, "ICBP": 10000.0, "KLBF": 1500.0, "MIKA": 2500.0, "SIDO": 600.0, "UNVR": 2000.0,
         "INDF": 7000.0, "SMGR": 4000.0, "BSDE": 1000.0, "PGAS": 1600.0, "UNTR": 25000.0, "INCO": 4000.0,
@@ -338,3 +339,32 @@ def test_small_position_may_urge_sell_one_lot_but_never_all(market):
     _intent_aged("ICBP")
     with pytest.raises(broker.OrderError, match="only lot"):
         broker.sell("ICBP", 1)  # 1 lot = the full position
+
+
+def test_rights_issue_creates_exercise_proposal_at_the_exercise_price(market):
+    broker.buy("TLKM", 8)  # 800 shares
+    with session() as s:
+        cash0 = s.get(Account, 1).cash
+    p = proposals.rights_issue("TLKM", old=4, new=1, price=1500)  # 800 × 1/4 = 200 new shares = 2 lots
+    assert (p.kind, p.side, p.lots, p.est_price) == ("RIGHTS", "BUY", 2, 1500)
+    done = proposals.approve(p.id)
+    assert done.status == "EXECUTED"
+    with session() as s:
+        pos = s.exec(select(Position).where(Position.ticker == "TLKM")).first()
+        assert pos.shares == 1000 and s.get(Account, 1).cash == pytest.approx(cash0 - 200 * 1500)
+    with session() as s:
+        o = s.exec(select(Order).order_by(Order.id.desc())).first()
+    assert (o.side, o.price, o.lots, o.fee) == ("BUY", 1500, 2, 0)
+
+
+def test_rights_issue_needs_a_holding_and_passes_the_guards(market, monkeypatch):
+    with pytest.raises(ValueError, match="no position"):
+        proposals.rights_issue("ICBP", old=4, new=1, price=1500)
+    broker.buy("UNVR", 1)  # 100 shares × 1/4 = 25 new shares → under one lot
+    with pytest.raises(ValueError, match="less than one lot"):
+        proposals.rights_issue("UNVR", old=4, new=1, price=1000)
+    broker.buy("ICBP", 4)
+    p = proposals.rights_issue("ICBP", old=1, new=1, price=5000)
+    real = shariah.is_eligible
+    monkeypatch.setattr(shariah, "is_eligible", lambda t: (False, "not on DES") if t == "ICBP" else real(t))
+    assert proposals.approve(p.id).status == "FAILED"  # guards still apply to an exercise

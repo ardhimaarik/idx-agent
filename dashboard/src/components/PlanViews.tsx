@@ -237,6 +237,32 @@ export function PlanView({ tick, run, busy, openStock }: { tick: number; run: Ru
 const statusCls = (s: string) =>
   s === "EXECUTED" ? "bg-up/15 text-up" : s === "FAILED" || s === "REJECTED" ? "bg-down/15 text-down" : s === "PENDING" ? "bg-warn/15 text-warn" : "";
 
+function RightsForm({ run, busy }: { run: RunFn; busy: string | null }) {
+  const [f, setF] = useState({ ticker: "", old: "", new: "", price: "" });
+  const field = (k: keyof typeof f, label: string, w: string) => (
+    <label className="space-y-1">
+      <span className="block text-xs text-muted">{label}</span>
+      <input value={f[k]} onChange={(e) => setF({ ...f, [k]: k === "ticker" ? e.target.value.toUpperCase() : e.target.value })}
+        className={`num ${w} rounded-md border border-border bg-panel-2 px-2 py-1.5 text-sm outline-none focus:border-accent`} />
+    </label>
+  );
+  const submit = () => run("rights", () => post<Proposal>("/rights", { ticker: f.ticker, old: Number(f.old), new: Number(f.new), price: Number(f.price) }),
+    (p: Proposal) => `Rights proposal ${p.ticket}: ${p.lots} lot(s) at ${rp(p.est_price)}`);
+  return (
+    <Panel title="Rights issue (HMETD)" right={<span className="text-xs text-muted">Yahoo doesn&apos;t report these: enter them when announced</span>}>
+      <div className="flex flex-wrap items-end gap-3">
+        {field("ticker", "Ticker", "w-24")}
+        {field("old", "Per … shares held", "w-28")}
+        {field("new", "… new shares", "w-28")}
+        {field("price", "Exercise price (Rp)", "w-36")}
+        <Btn variant="primary" busy={busy === "rights"} onClick={submit}>Create exercise proposal</Btn>
+      </div>
+      <p className="mt-2 text-xs text-muted">E.g. 4 : 1 at Rp1,500 = 1 new share per 4 held. Only whole lots are exercised; approving buys them at the exercise price
+        (plan guards apply, no fee). Reject or let it expire to let the rights lapse.</p>
+    </Panel>
+  );
+}
+
 export function ProposalsView({ tick, run, busy, openStock }: { tick: number; run: RunFn; busy: string | null; openStock: (t: string) => void }) {
   const [rows, err] = useLoad<Proposal[]>("/proposals?limit=200", tick);
   if (err) return <div className="text-sm text-down">{err}</div>;
@@ -247,6 +273,7 @@ export function ProposalsView({ tick, run, busy, openStock }: { tick: number; ru
 
   return (
     <>
+      <RightsForm run={run} busy={busy} />
       <Panel title={`Awaiting approval (${pending.length})`} right={<span className="text-xs text-muted">Guards run again when you approve · paper only</span>}>
         {pending.length === 0 ? <p className="text-sm text-muted">Nothing pending. The DCA planner, reserve tranches, exit checks and Claude create proposals here.</p> : (
           <div className="space-y-5">

@@ -80,10 +80,13 @@ def approve(pid: int, by: str = "user") -> Proposal:
             return p
         side, ticker, lots, bucket, reason, trigger, kind = (p.side, p.ticker, p.lots, p.bucket, p.reason,
                                                             p.trigger, p.kind)
+        est_price = p.est_price
     src = "autopilot" if by == "autopilot" else by
     why = f"{kind} P-{pid:04d}: {reason}"
     try:
-        if side == "BUY":
+        if kind == "RIGHTS":
+            fill = broker.exercise_rights(ticker, lots, est_price, source=src, reason=why)
+        elif side == "BUY":
             fill = broker.buy(ticker, lots, bucket=bucket, strategy=kind.lower(), source=src, reason=why)
         else:
             held = next((x for x in broker.portfolio()["positions"] if x["ticker"] == ticker), None)
@@ -92,6 +95,26 @@ def approve(pid: int, by: str = "user") -> Proposal:
     except broker.OrderError as e:
         return _finish(pid, "FAILED", str(e), by)
     return _finish(pid, "EXECUTED", fill.text(), by)
+
+
+def rights_issue(ticker: str, old: int, new: int, price: float) -> Proposal:
+    """A rights issue (HMETD) of `new` shares per `old` held at `price`: proposal to exercise the whole-lot part.
+    Approve to exercise; reject or let it expire to let the rights lapse (paper: rights aren't sold)."""
+    t = ticker.upper()
+    if old <= 0 or new <= 0 or price <= 0:
+        raise ValueError("ratio and price must be positive")
+    pos = next((p for p in broker.portfolio()["positions"] if p["ticker"] == t), None)
+    if not pos:
+        raise ValueError(f"no position in {t}: rights go to existing holders")
+    entitled = pos["shares"] * new // old
+    lots = entitled // 100
+    if lots == 0:
+        raise ValueError(f"{pos['shares']} shares × {new}/{old} = {entitled} new shares, less than one lot")
+    return create(kind="RIGHTS", side="BUY", ticker=t, lots=lots, est_price=price, bucket=pos["bucket"],
+                  batch=f"RIGHTS-{t}-{now_wib():%Y-%m-%d}",
+                  reason=f"Rights issue {old}:{new} at Rp{price:,.0f}: {pos['shares']:,} shares → {entitled:,} new "
+                         f"shares ({lots} lot(s); the odd remainder lapses). Approve to exercise, or reject/let "
+                         "it expire to let the rights lapse.")
 
 
 def reject(pid: int, by: str = "user", note: str = "") -> Proposal:
