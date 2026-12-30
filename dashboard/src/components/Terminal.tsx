@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import {
   Activity, Bell, BookOpen, Briefcase, Brain, ClipboardCheck, Landmark, LineChart, NotebookPen, Play, RefreshCw, Search,
-  Dices, ScanSearch, Settings as SettingsIcon, Signal as SignalIcon, Trash2,
+  CircleHelp, Dices, ScanSearch, Settings as SettingsIcon, Signal as SignalIcon, Trash2,
 } from "lucide-react";
 import {
   api, compact, num, pct, post, rp, tone, when,
@@ -15,10 +15,11 @@ import { CandleChart, EquityChart } from "./Charts";
 import { Badge, Btn, Panel, Stat } from "./ui";
 import { JournalView, PlanView, ProposalsView } from "./PlanViews";
 import { SettingsView } from "./SettingsView";
+import { GuideView } from "./GuideView";
 import { ScreenerView } from "./ScreenerView";
 import { ResearchHistory, ResearchScorecard, SimulatorView, ValuationPanel } from "./ValueViews";
 
-type View = "plan" | "proposals" | "journal" | "overview" | "signals" | "stock" | "research" | "market" | "orders" | "settings" | "simulator" | "screener";
+type View = "plan" | "proposals" | "journal" | "overview" | "signals" | "stock" | "research" | "market" | "orders" | "settings" | "simulator" | "screener" | "guide";
 
 const PLAN_NAV: { id: View; label: string; icon: typeof Activity }[] = [
   { id: "plan", label: "Plan", icon: Landmark },
@@ -36,6 +37,7 @@ const BASE_NAV: { id: View; label: string; icon: typeof Activity }[] = [
   { id: "market", label: "Market", icon: Activity },
   { id: "orders", label: "Orders", icon: BookOpen },
   { id: "settings", label: "Settings", icon: SettingsIcon },
+  { id: "guide", label: "Guide / Panduan", icon: CircleHelp },
 ];
 
 const verdictCls = (v: string) =>
@@ -180,6 +182,7 @@ export default function Terminal() {
           {current === "settings" && <SettingsView onSaved={refresh} />}
           {current === "simulator" && <SimulatorView />}
           {current === "screener" && <ScreenerView openStock={openStock} />}
+          {current === "guide" && <GuideView />}
           {current === "overview" && <Overview pf={pf} equity={equity} alerts={alerts} openStock={openStock}
             onSell={(t) => shariah ? openStock(t) /* sells need a trigger or the 5% cap: decide on the stock page */
               : run(`sell-${t}`, () => post("/orders", { ticker: t, side: "SELL" }), (r) => r.fill)} busy={busy} />}
