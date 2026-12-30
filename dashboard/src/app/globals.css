@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f7f9;
+  --panel: #ffffff;
+  --panel-2: #f0f2f5;
+  --border: #e2e5ea;
+  --text: #121417;
+  --muted: #69707d;
+  --accent: #c8102e; /* merah putih */
+  --up: #0f9d58;
+  --down: #d93025;
+  --warn: #b26a00;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0d10;
+    --panel: #12151a;
+    --panel-2: #191d23;
+    --border: #252a32;
+    --text: #e8eaed;
+    --muted: #8a93a1;
+    --accent: #ff4d5e;
+    --up: #34d27b;
+    --down: #ff5b5b;
+    --warn: #f0b429;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-warn: var(--warn);
+  --font-sans: var(--font-inter-tight);
+  --font-mono: var(--font-jetbrains);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.num {
+  font-family: var(--font-jetbrains), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.prose-research h1, .prose-research h2, .prose-research h3 { font-weight: 600; margin: 1rem 0 0.4rem; }
+.prose-research h1 { font-size: 1.25rem; }
+.prose-research h2 { font-size: 1.1rem; }
+.prose-research p, .prose-research li { line-height: 1.6; margin: 0.35rem 0; }
+.prose-research ul { list-style: disc; padding-left: 1.25rem; }
+.prose-research ol { list-style: decimal; padding-left: 1.25rem; }
+.prose-research table { border-collapse: collapse; margin: 0.5rem 0; font-size: 0.85rem; }
+.prose-research td, .prose-research th { border: 1px solid var(--border); padding: 0.25rem 0.5rem; }
+.prose-research a { color: var(--accent); text-decoration: underline; }

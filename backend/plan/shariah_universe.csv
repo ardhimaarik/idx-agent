@@ -1,0 +1,89 @@
+# Shariah universe, synced automatically from the OJK Daftar Efek Syariah (see idx_agent/des_sync.py).
+# des_decree: KEP-31/PM.01/2026
+# des_date: 2026-11-24
+# des_source: https://ojk.go.id/id/kanal/syariah/data-dan-statistik/daftar-efek-syariah/Documents/Pages/Daftar-Efek-Syariah-KEP31PM012026/SK%20DES%20Periode%20II%202026%20%28Lampiran%20II%29.xlsx
+# des_count: 639
+# des=1 -> on DES. A row that drops to des=0 is blocked for buys and gets a DES_EXIT sell proposal.
+# jii70 is maintained by hand (idx.co.id blocks scripts): update it each May/November.
+# Add a row to make another DES stock tradeable; the full DES code list is in plan/des_codes.txt.
+ticker,name,sector,des,jii70,verified,review_date
+AADI,PT Adaro Andalan Indonesia Tbk,Energy,1,1,1,2026-11-24
+AALI,PT Astra Agro Lestari Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+ACES,PT Aspirasi Hidup Indonesia Tbk,Consumer Cyclicals,1,1,1,2026-11-24
+ADMR,PT Alamtri Minerals Indonesia Tbk,Energy,1,1,1,2026-11-24
+ADRO,PT Alamtri Resources Indonesia Tbk,Energy,1,1,1,2026-11-24
+AKRA,PT AKR Corporindo Tbk,Energy,1,1,1,2026-11-24
+AMMN,PT Amman Mineral Internasional Tbk,Basic Materials,1,1,1,2026-11-24
+ANTM,PT ANTAM (Persero) Tbk,Basic Materials,1,1,1,2026-11-24
+ARCI,PT Archi Indonesia Tbk,Basic Materials,1,1,1,2026-11-24
+ASII,Astra International,Industrials,0,0,1,2026-11-24
+AUTO,PT Astra Otoparts Tbk,Consumer Cyclicals,1,1,1,2026-11-24
+AVIA,PT Avia Avian Tbk,Basic Materials,1,1,1,2026-11-24
+BKSL,PT Sentul City Tbk,Properties & Real Estate,1,1,1,2026-11-24
+BRIS,PT Bank Syariah Indonesia (Persero) Tbk,Financials,1,0,1,2026-11-24
+BRMS,PT Bumi Resources Minerals Tbk,Basic Materials,1,1,1,2026-11-24
+BRPT,Barito Pacific,Basic Materials,0,0,1,2026-11-24
+BSDE,PT Bumi Serpong Damai Tbk,Properties & Real Estate,1,1,1,2026-11-24
+BTPS,PT Bank BTPN Syariah Tbk,Financials,1,1,1,2026-11-24
+BUMI,PT Bumi Resources Tbk,Energy,1,1,1,2026-11-24
+BWPT,PT Eagle High Plantations Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+CMRY,PT Cisarua Mountain Dairy Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+CPIN,PT Charoen Pokphand Indonesia Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+CPRO,PT Central Proteina Prima Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+CTRA,PT Ciputra Development Tbk,Properties & Real Estate,1,1,1,2026-11-24
+DEWA,PT Darma Henwa Tbk,Energy,1,1,1,2026-11-24
+DKFT,PT Central Omega Resources Tbk,Basic Materials,1,1,1,2026-11-24
+DSNG,PT Dharma Satya Nusantara Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+ELSA,PT Elnusa Tbk,Energy,1,1,1,2026-11-24
+ENRG,PT Energi Mega Persada Tbk,Energy,1,1,1,2026-11-24
+ERAA,PT Erajaya Swasembada Tbk,Consumer Cyclicals,1,1,1,2026-11-24
+ESSA,PT ESSA Industries Indonesia Tbk,Basic Materials,1,1,1,2026-11-24
+EXCL,PT XLSMART Telecom Sejahtera Tbk,Infrastructure,1,1,1,2026-11-24
+HEAL,PT Medikaloka Hermina Tbk,Healthcare,1,1,1,2026-11-24
+HRTA,PT Hartadinata Abadi Tbk,Consumer Cyclicals,1,1,1,2026-11-24
+HRUM,PT Harum Energy Tbk,Energy,1,1,1,2026-11-24
+ICBP,PT Indofood CBP Sukses Makmur Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+INCO,PT Vale Indonesia Tbk,Basic Materials,1,1,1,2026-11-24
+INDF,PT Indofood Sukses Makmur Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+INDY,PT Indika Energy Tbk,Energy,1,1,1,2026-11-24
+INET,PT Sinergi Inti Andalan Prima Tbk,Infrastructure,1,1,1,2026-11-24
+INKP,PT Indah Kiat Pulp & Paper Tbk,Basic Materials,1,1,1,2026-11-24
+INTP,PT Indocement Tunggal Prakarsa Tbk,Basic Materials,1,1,1,2026-11-24
+ISAT,PT Indosat Tbk,Infrastructure,1,1,1,2026-11-24
+ITMG,PT Indo Tambangraya Megah Tbk,Energy,1,1,1,2026-11-24
+JPFA,PT JAPFA Comfeed Indonesia Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+JSMR,PT Jasa Marga (Persero) Tbk,Infrastructure,1,1,1,2026-11-24
+KIJA,PT Kawasan Industri Jababeka Tbk,Properties & Real Estate,1,1,1,2026-11-24
+KLBF,PT Kalbe Farma Tbk,Healthcare,1,1,1,2026-11-24
+KPIG,PT MNC Tourism Indonesia Tbk,Consumer Cyclicals,1,1,1,2026-11-24
+LPPF,PT MDS Retailing Tbk,Consumer Cyclicals,1,1,1,2026-11-24
+LSIP,PT PP London Sumatra Indonesia Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+MAPA,PT Map Aktif Adiperkasa Tbk,Consumer Cyclicals,1,1,1,2026-11-24
+MAPI,PT Mitra Adiperkasa Tbk,Consumer Cyclicals,1,0,1,2026-11-24
+MBMA,PT Merdeka Battery Materials Tbk,Basic Materials,1,1,1,2026-11-24
+MDKA,PT Merdeka Copper Gold Tbk,Basic Materials,1,1,1,2026-11-24
+MEDC,Medco Energi,Energy,0,0,1,2026-11-24
+MIKA,PT Mitra Keluarga Karyasehat Tbk,Healthcare,1,1,1,2026-11-24
+MYOR,PT Mayora Indah Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+NICL,PT PAM Mineral Tbk,Basic Materials,1,1,1,2026-11-24
+PGAS,PT Perusahaan Gas Negara (Persero) Tbk,Energy,1,1,1,2026-11-24
+PGEO,PT Pertamina Geothermal Energy Tbk,Infrastructure,1,0,1,2026-11-24
+PTBA,PT Bukit Asam (Persero) Tbk,Energy,1,1,1,2026-11-24
+PWON,Pakuwon Jati,Properties & Real Estate,0,0,1,2026-11-24
+RAJA,PT Rukun Raharja Tbk,Energy,1,1,1,2026-11-24
+SIDO,PT Industri Jamu Dan Farmasi Sido Muncul Tbk,Healthcare,1,1,1,2026-11-24
+SMDR,PT Samudera Indonesia Tbk,Transportation & Logistic,1,1,1,2026-11-24
+SMGR,PT Semen Indonesia (Persero) Tbk,Basic Materials,1,0,1,2026-11-24
+SMRA,PT Summarecon Agung Tbk,Properties & Real Estate,1,1,1,2026-11-24
+SMSM,PT Selamat Sempurna Tbk,Consumer Cyclicals,1,1,1,2026-11-24
+SSIA,PT Surya Semesta Internusa Tbk,Infrastructure,1,1,1,2026-11-24
+TAPG,PT Triputra Agro Persada Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+TINS,PT TIMAH (Persero) Tbk,Basic Materials,1,1,1,2026-11-24
+TKIM,PT Pabrik Kertas Tjiwi Kimia Tbk,Basic Materials,1,0,1,2026-11-24
+TLKM,PT Telkom Indonesia (Persero) Tbk,Infrastructure,1,1,1,2026-11-24
+TOBA,PT TBS Energi Utama Tbk,Energy,1,1,1,2026-11-24
+TOWR,Sarana Menara Nusantara,Infrastructure,0,0,1,2026-11-24
+TPIA,PT Chandra Asri Pacific Tbk,Basic Materials,1,1,1,2026-11-24
+UNTR,PT United Tractors Tbk,Industrials,1,1,1,2026-11-24
+UNVR,PT Unilever Indonesia Tbk,Consumer Non-Cyclicals,1,1,1,2026-11-24
+WIFI,PT Solusi Sinergi Digital Tbk,Technology,1,1,1,2026-11-24

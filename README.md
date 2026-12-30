@@ -1,0 +1,166 @@
+# IDX Agent: Shariah DCA monitor, researcher and paper trader for the Indonesia Stock Exchange
+
+The agent runs the **100% Shariah DCA family-wealth plan** from `Strategic_Investment_Deck_Shariah_IDX_Mei2026`
+as a paper portfolio:
+- only stocks on the Daftar Efek Syariah (DES), split into 5 buckets;
+- a monthly DCA contribution;
+- a tactical reserve that is spent in stages during bear markets;
+- hard limits, a 7-day cooling-off before any sell, and a journal.
+
+Everything it wants to trade becomes a **proposal** that you approve from the web dashboard or Telegram.
+**No real orders are ever placed.**
+
+The original LQ45 core and swing trader is still available as the `legacy` profile. Switch between the two with the
+profile selector in the dashboard header, `/profile shariah|legacy` in Telegram, or `STRATEGY_PROFILE` in `.env`.
+A choice made in the dashboard or Telegram is saved and wins over `.env` after a restart. Both profiles share one paper account.
+
+**Non-Shariah stocks are view and research only in Shariah mode.**
+- You can open any ticker's chart, fundamentals and news.
+- Watchlisted ones appear in the Market tab tagged *non-Shariah*.
+- Claude can run a **neutral analysis** of any stock: the Research tab "Neutral" toggle, the **Neutral analysis** button on a stock page, or `/analyze BBCA` in Telegram. It judges the stock on its merits, states its Shariah status as a fact, and cannot propose trades.
+- Only buying is blocked.
+`docs/RESEARCH.md` explains the design and the reference apps it borrows from.
+
+```
+backend/          Python: data, plan, guards, proposals, DCA, reserve, paper broker, Claude agent, scheduler, Telegram, FastAPI
+backend/plan/     editable CSVs: model_portfolio.csv (target weights) and shariah_universe.csv (DES list)
+dashboard/        Next.js terminal UI (proxies /api to the backend)
+docs/RESEARCH.md  research on the reference apps, courses and the strategy deck
+reff-app/         reference projects (not used at runtime)
+```
+
+## Quick start
+
+```bash
+cd backend && cp .env.example .env && uv sync
+uv run idx-agent serve      # API on :8000 + scheduler + Telegram bot
+cd ../dashboard && npm install && npm run dev   # http://localhost:3000
+```
+
+Run `idx-agent` commands from `backend/` (or use `uv run --directory backend idx-agent …` from the repo root).
+
+**Keys and Telegram from the dashboard.** Open **Settings** in the sidebar:
+- **AI:** pick a provider, paste your Anthropic or OpenRouter key, then click **Test AI**.
+- **Telegram:** paste the bot token from @BotFather, then click **Connect my Telegram** and press Start in the chat that opens.
+  The bot restarts by itself, and the one-time pairing code (valid 10 minutes) makes your chat the only one that can control it.
+
+Keys are written to `backend/.env` (chmod 600) and shown again only as `…last4`.
+The settings API only accepts requests from this machine and from the dashboard origin.
+
+First run: open **Plan → Run DCA**. It deposits this month's contribution and proposes lot-level buys.
+Approve the batch under **Proposals** (or `/approveall DCA-2026-12` in Telegram, or `uv run idx-agent approve DCA-2026-12`).
+
+`backend/plan/shariah_universe.csv` was checked on 2026-12-30 against the official lists:
+- OJK **DES Periode II 2026** (KEP-31/PM.01/2026, effective 1 Dec 2026, 639 stocks)
+- IDX **JII70** for 1 Dec 2026 – 31 May 2027 (Peng-00230/BEI.POP/11-2026)
+
+It has 80 rows: the model portfolio, all of JII70, and 5 former seed names marked `des=0` because they are **not** on the DES
+(ASII, TOWR, MEDC, BRPT, PWON). The full DES code list is in `backend/plan/des_codes.txt`. Add a row to make another DES stock tradeable.
+**The list now updates itself.** Every Monday at 07:00 WIB a plain script (no AI), `idx_agent/des_sync.py`:
+1. reads OJK's DES page and finds the newest decree;
+2. downloads that decree's Excel attachment;
+3. updates `des`, name, sector and review date for every row.
+
+A stock that leaves the DES is blocked for buys immediately, and if you hold it you get a DES_EXIT sell proposal to approve.
+You get a Telegram/dashboard alert only when something changes or the check fails.
+Safety rails:
+- nothing is written if the file looks wrong (fewer than 300 stocks, or no decree number);
+- an older decree never replaces a newer one;
+- if more than 25% of your rows would drop out at once, nothing is applied and you get an alert (`des-sync --force` overrides);
+- the old CSV is backed up to `plan/backups/`.
+
+Run it any time with `uv run idx-agent des-sync [--dry-run]`, `/dessync` in Telegram, or **Sync DES now** on the Plan page.
+New DES stocks are not added as rows automatically; your universe stays yours to curate.
+The `jii70` column is still manual: idx.co.id blocks scripted downloads, so update it from IDX's index evaluation each May/November.
+
+CLI: `uv run idx-agent plan | dca | reserve | checks | review | proposals | approve <P-0001|BATCH> | brief | portfolio | research TLKM | reset | telegram-setup | llm-check | des-sync`
+
+## How the plan works
+
+| Piece | Behaviour |
+|---|---|
+| **Universe** | `plan/shariah_universe.csv`: only rows with `des=1` can be bought. A built-in blocklist always excludes conventional banks (BBCA, BBRI, BMRI, BBNI…), tobacco, alcohol and conventional finance. |
+| **Buckets** | Core 50 · Defensive 20 · Cyclical 15 · Value 5 · Reserve 10. Per-stock targets are in `plan/model_portfolio.csv`, which you can edit; it reloads automatically. |
+| **Monthly DCA** | Runs in business days 1–5 of each month.<br>1. Deposits `MONTHLY_CONTRIBUTION` (Rp15 jt).<br>2. Adds 15% to the reserve until the reserve is 10% of NAV. If the reserve falls below 4%, it is topped up straight to target.<br>3. Buys the **most underweight** holdings in whole lots.<br>Expensive lots (e.g. UNTR) are bought every few months once the gap is big enough. Leftover cash carries forward, and drift is corrected with new money rather than by selling. |
+| **Tactical reserve** | Held separately from cash and earns `RESERVE_YIELD_PCT`. In a bear market it is spent in stages, as a cumulative share of the reserve at the start of the downturn:<br>• L1, IHSG ≥15% below its 200-day average: 25%, Core only<br>• L2, ≥25% below its all-time high: 50%, adds Defensive<br>• L3, ≥35% below: 75%, adds Cyclical<br>• L4, ≥45% below: 100%, all buckets<br>At most 25% of the reserve is spent per week, and nothing is spent while IHSG is more than 20% above its 200-day average. The episode ends when IHSG closes back above its 200-day average. |
+| **Guards** | Every order goes through these checks, from any source (manual, Telegram, planner, Claude). The first failing check rejects the order.<br>• DES whitelist<br>• no re-entry for 12 months after a DES exit<br>• 90-day watchlist wait before buying a name outside the model portfolio<br>• at most 18 holdings<br>• a stock ≤12% of equity at cost, ≤15% at market value<br>• a sector ≤30%, a bucket ≤60%<br>• 7-day sell cooling-off |
+| **Cooling-off** | A sell is refused until you have written a sell intent (`/sellintent TLKM reason`, or the Journal tab) at least 7 days earlier. Mechanical exits (DES exit, trims above 15%) skip the wait. |
+| **Selling rules** | Every sell names an exit trigger, or none:<br>• **No trigger** = an urge sell: at most **5% of the position, never all of it** (a position under 20 lots can't be urge-sold).<br>• **Fundamental triggers** (THESIS_BROKEN, OVERVALUATION, GOVERNANCE, DEBT, STRUCTURAL, ROTATION) may sell any amount, after the cooling-off.<br>• **ROTATION**: at most **one holding per calendar quarter**.<br>Pick the trigger in the Sell control on a stock page, or `/sell TLKM 5 THESIS_BROKEN` in Telegram. |
+| **Exit checks** | Run daily.<br>• A holding no longer eligible (you set `des=0` after a DES review) → **DES_EXIT** sell proposal (sell within 30 days).<br>• A stock above 15% of NAV → trim proposal back to 12%.<br>• A bucket above 60% or a sector above 30% → alert.<br>• **OVERVALUATION** (PER > 2× its 5-year average) or **DEBT** (net debt/EBITDA > 4× with interest cover < 3×) firing → alert once; you decide whether to sell.<br>There are no price stop-losses on long-term holdings. |
+| **Valuation** | Each stock page shows a fair value and buy zone from Yahoo statements: DCF (10 years, WACC 11%, terminal growth 4%, base = average free cash flow of 3 years, growth = EPS growth clamped to 0–10%), or 5-year average PER × trailing EPS when DCF isn't possible. Banks use PER only. Buy zone: ≤85% of fair value for core/defensive, ≤70% for cyclical/value. Yahoo has only ~4–5 years of statements for IDX stocks, so "5-year average" is often 4. |
+| **Dividends and splits** | Checked in the daily close job: dividends are credited to cash on the shares you held on the ex-date (no withholding tax: reinvested dividends are tax-exempt for Indonesian individuals); splits multiply shares and keep total cost. Each event is applied once and journaled. |
+| **Research history** | Every deep report also saves a structured summary (verdict, fair-value range, buy-below, firing triggers, confidence, one-line thesis, price at the time). The stock page lists past reports and how the price moved since. |
+| **Simulator** | Simulator tab: 2,000 Monte Carlo runs of your DCA over 1–40 years, drawing random IHSG monthly returns since 2005 plus a dividend yield. Shows P10/P50/P90 against money put in, nominal or after inflation. IHSG stands in for the whole portfolio, so it is an illustration, not a forecast. |
+| **Proposals** | Each one gets a ticket (`P-0001`) and is grouped into a batch (`DCA-2026-12`, `RESERVE-L2-…`, `DES-…`, `TRIM-…`). Pending proposals expire after 7 days, except DES exits. `AUTOPILOT=true` approves them automatically (paper only). |
+| **Journal** | Theses, sell intents, reviews and notes, with "how I feel" and "what would change my mind". Every fill is also journaled automatically. |
+
+### What runs automatically (WIB)
+
+| When | Job |
+|---|---|
+| Mon–Fri 08:30 | Daily brief, plus Claude's pre-market brief if an API key is set |
+| Mon–Fri 16:20 | Exit checks → reserve check → monthly DCA (if in the window) → dividends/splits → equity snapshot → brief |
+| Monday 07:00 | DES sync from OJK (alerts only on change or failure) |
+| Monday 07:30 | Weekly 5-minute review |
+| Jan/Apr/Jul/Oct 7 | Quarterly review reminder |
+| Jan/Jul 10 | Semi-annual rebalance reminder |
+| May/Nov 1 and 28 | DES review month reminder (update the `jii70` column by hand) |
+
+Exchange holidays are skipped: the close jobs don't run on days with no IHSG bar.
+
+## IDX rules the paper broker enforces
+
+- 1 lot = 100 shares
+- Tick sizes by price band: 1 / 2 / 5 / 10 / 25
+- Auto-rejection: ARA tiered 35% / 25% / 20%; ARB set by `ARB_PCT`
+- Fees: buy 0.15%, sell 0.25%; fills use the latest close, about 15 minutes delayed
+
+## AI research agent
+
+Set **one** key on the dashboard **Settings** page (or in `backend/.env`), then click **Test AI** or run `uv run idx-agent llm-check` (one tiny request) to confirm it works:
+
+| Provider | Keys | Notes |
+|---|---|---|
+| Anthropic | `ANTHROPIC_API_KEY` (+ `CLAUDE_MODEL`, default `claude-opus-5-5`) | Full feature set, including server-side fallback |
+| OpenRouter | `OPENROUTER_API_KEY` (+ `OPENROUTER_MODEL`, default `anthropic/claude-opus-5.5`) | Uses OpenRouter's Anthropic-compatible endpoint. Claude models keep thinking and web search; other models (e.g. `openai/…`, `google/…`) run with the local tools only |
+| Gateway | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Any other Anthropic-Messages-compatible endpoint (LiteLLM, a company gateway) |
+
+`LLM_PROVIDER=auto` uses the first key it finds (Anthropic, then OpenRouter, then gateway). Set it to `anthropic`, `openrouter` or `gateway` to force one.
+The dashboard header shows which provider and model are active.
+
+The agent works from a Shariah-plan prompt.
+- **Tools:** technicals, fundamentals, Google News, portfolio, plan status, and web search.
+- **Report:** covers Shariah status, quality and moat, a fair-value range, the bull and bear case, and which exit triggers are firing. It must cite its sources and say "insufficient evidence" rather than guess.
+- **Trades:** it can only create proposals with `propose_order`, and a SELL must name an exit trigger.
+- **Spend cap:** `AGENT_DAILY_RESEARCH_LIMIT` (5 per day).
+
+## Telegram
+
+Easiest: dashboard **Settings → Telegram bot** (paste the token, then click **Connect my Telegram**). Or from the terminal:
+1. In Telegram, open @BotFather → `/newbot`, and put the token it gives you in `backend/.env` as `TELEGRAM_BOT_TOKEN`.
+2. With the app stopped, run `uv run idx-agent telegram-setup`. It checks the token, asks you to send the bot a message,
+   saves your chat id to `TELEGRAM_CHAT_ID`, and sends a test message.
+3. Start the app (`uv run idx-agent serve`) and send `/help`. Only that chat can control the bot.
+
+Commands:
+- **Plan:** `/plan /proposals /approveall BATCH /dca /reserve /review /dessync`
+- **Journal:** `/thesis TLKM … /sellintent TLKM … /journal [TICKER]`
+- **Portfolio and research:** `/pf /brief /research TLKM /analyze BBCA /buy TLKM 5 /sell TLKM [lots] [TRIGGER] /watch ASII /autopilot on|off /profile shariah|legacy`
+
+`/proposals` shows Approve / Reject buttons.
+
+## Limits and caveats
+
+- **The DES list changes twice a year** (end of May and November, plus occasional mid-period updates). The weekly sync handles `des`; check the alert when it fires. If OJK changes its site layout the sync fails safely and alerts you; then update the CSV by hand.
+- **Data gaps.** The deck's foreign-flow trigger (>Rp5T net foreign sell per week) and its fundamental exit triggers need data this app doesn't have yet:
+  - PER > 2× its 5-year average
+  - net debt / EBITDA > 4× with interest cover < 3×
+  - governance red flags
+
+  Foreign flow is shown as "unavailable". The others are left to the research agent and to your quarterly review. Valuation buy zones and DCF are not built yet (step 5 in `docs/RESEARCH.md`).
+- **Reserve proposals.** When a reserve stage fires, only the cost of the proposed lots moves from reserve to cash. Reject a reserve buy, or let it expire, and its money goes back to the reserve, but that stage stays used, so you aren't asked again daily. If a buy fails (a guard or data problem), the money returns and the stage can retry.
+- **Data health.** The Plan page shows a Data health panel covering the IHSG feed, stale or missing prices, the DES sync, the daily close job, AI and Telegram. DCA and reserve buys skip any stock whose last price is 2+ trading days behind IHSG (usually a suspension).
+- **Data source.** Prices are Yahoo Finance `.JK`, delayed.
+- **Security.** The API has no authentication and binds to 127.0.0.1. Don't expose it.
+- **Legacy profile.** Its swing backtest (`uv run idx-agent backtest`) showed profit factor 1.31 over about 1 year with the IHSG regime filter. The sample is small and has survivorship bias.
+- This is a research and simulation tool, not financial advice.

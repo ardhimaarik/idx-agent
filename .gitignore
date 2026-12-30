@@ -1,0 +1,23 @@
+# secrets and local state
+.env
+.env.*
+!.env.example
+backend/data/
+*.db
+backend/plan/backups/
+backend/plan/.des_sync.json
+
+# third-party reference clones (large, have their own repos)
+reff-app/
+
+# python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# node / next
+node_modules/
+.next/
+*.tsbuildinfo
+
+.DS_Store
