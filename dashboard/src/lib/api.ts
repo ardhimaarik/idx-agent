@@ -137,3 +137,8 @@ export type ScreenRow = {
   discount_pct: number | null; zone: "buy" | "fair" | "above fair" | null; fails: string[]; status: "model" | "watchlist" | "universe" | "new";
 };
 export type ScreenResult = { ran_at: string; des_count: number; priced: number; liquid: number; passed: number; rows: ScreenRow[] };
+export type IntradayBacktest = {
+  enabled: boolean; allocation_pct: number;
+  summary: { trades: number; wins: number; win_rate_pct: number | null; avg_r: number | null; avg_net_pct: number | null;
+    by_exit: Record<"target" | "stop" | "time", number>; tickers: number; days: number };
+};

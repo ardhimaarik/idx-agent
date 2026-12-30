@@ -50,9 +50,9 @@ def summary() -> dict:
 
     buckets = []
     bt = shariah.bucket_targets()
-    for b in (*shariah.BUCKETS, "swing", "reserve"):
+    for b in (*shariah.BUCKETS, "swing", "intraday", "reserve"):
         mv = pf["reserve"] if b == "reserve" else sum(p["market_value"] for p in pf["positions"] if p["bucket"] == b)
-        if b == "swing" and not mv:
+        if b in ("swing", "intraday") and not mv:
             continue
         buckets.append({"bucket": b, "label": shariah.BUCKET_LABELS[b], "target_pct": bt.get(b, 0.0),
                         "actual_pct": mv / nav * 100, "value": mv})
@@ -104,7 +104,7 @@ def summary() -> dict:
 
 
 def _buy_zone_tickers() -> list[str]:
-    held = [p["ticker"] for p in broker.portfolio()["positions"] if p["bucket"] != "swing"]
+    held = [p["ticker"] for p in broker.portfolio()["positions"] if p["bucket"] not in ("swing", "intraday")]
     return sorted(set(held) | set(shariah.targets()) | set(watchlist()))
 
 
@@ -135,7 +135,7 @@ def run_checks() -> str:
     nav = pf["equity"] or 1.0
     lines = []
     for p in pf["positions"]:
-        if p["bucket"] == "swing":
+        if p["bucket"] in ("swing", "intraday"):
             continue
         t = p["ticker"]
         ok, why = shariah.is_eligible(t)

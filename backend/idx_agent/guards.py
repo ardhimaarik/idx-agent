@@ -22,6 +22,7 @@ MECHANICAL_TRIGGERS = {"DES_EXIT", "LIMIT_TRIM"}
 # The deck's fundamental exit triggers. They still need the 7-day cooling-off, but are not capped at 5%.
 FUNDAMENTAL_TRIGGERS = {"THESIS_BROKEN", "OVERVALUATION", "GOVERNANCE", "DEBT", "STRUCTURAL", "ROTATION"}
 EXIT_TRIGGERS = MECHANICAL_TRIGGERS | FUNDAMENTAL_TRIGGERS
+SATELLITE_BUCKETS = {"swing", "intraday"}  # short-term books: own stops, none of the long-term plan rules
 URGE_SELL_MAX_PCT = 5  # deck: "sell ≤5% of any position to relieve psychological pressure. Never sell the full position."
 ROTATIONS_PER_QUARTER = 1  # deck: "do not rotate more than 1 holding per quarter"
 SELL_INTENT_MAX_AGE_DAYS = 60
@@ -77,7 +78,7 @@ def des_reentry(ctx: GuardContext) -> str | None:
 
 
 def stock_cost_cap(ctx: GuardContext) -> str | None:
-    if ctx.intent.side != "BUY" or ctx.intent.bucket == "swing":
+    if ctx.intent.side != "BUY" or ctx.intent.bucket in SATELLITE_BUCKETS:
         return None
     cap = get_settings().max_stock_cost_pct
     pos = ctx.held()
@@ -125,7 +126,7 @@ def quarantine(ctx: GuardContext) -> str | None:
     """New names outside the model portfolio must wait on the watchlist (90-day rule)."""
     if ctx.intent.side != "BUY" or ctx.held() or ctx.intent.ticker in shariah.targets():
         return None
-    if ctx.intent.bucket == "swing":
+    if ctx.intent.bucket in SATELLITE_BUCKETS:
         return None
     days = get_settings().quarantine_days
     with session() as s:
@@ -149,7 +150,7 @@ def latest_sell_intent(ticker: str) -> JournalEntry | None:
 def sell_cooldown(ctx: GuardContext) -> str | None:
     """7-day cooling-off: an emotional sell needs a journaled sell intent at least N days old."""
     i = ctx.intent
-    if i.side != "SELL" or i.trigger.upper() in MECHANICAL_TRIGGERS or i.bucket == "swing":
+    if i.side != "SELL" or i.trigger.upper() in MECHANICAL_TRIGGERS or i.bucket in SATELLITE_BUCKETS:
         return None
     days = get_settings().sell_cooldown_days
     e = latest_sell_intent(i.ticker)
@@ -166,7 +167,7 @@ def sell_cooldown(ctx: GuardContext) -> str | None:
 
 
 def _is_core_sell(i: OrderIntent) -> bool:
-    return i.side == "SELL" and i.bucket != "swing"
+    return i.side == "SELL" and i.bucket not in SATELLITE_BUCKETS
 
 
 def sell_trigger_known(ctx: GuardContext) -> str | None:

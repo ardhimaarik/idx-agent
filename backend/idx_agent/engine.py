@@ -75,6 +75,7 @@ def monitor_positions() -> str:
         # Long-term buckets have no price stops (deck: never sell Core in a drawdown);
         # exits come from plan.run_checks() and the journal. Only the swing satellite is monitored.
         positions = [p for p in positions if p.bucket == "swing"]
+    positions = [p for p in positions if p.bucket != "intraday"]  # managed by intraday.run_live
     if not positions:
         return "No open positions to monitor."
     lines = []

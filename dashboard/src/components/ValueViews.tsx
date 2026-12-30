@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, compact, num, pct, rp, when, type DcaBacktest, type ResearchItem, type Scorecard, type Simulation, type Valuation } from "@/lib/api";
+import { api, compact, num, pct, rp, tone, when, type DcaBacktest, type IntradayBacktest, type ResearchItem, type Scorecard, type Simulation, type Valuation } from "@/lib/api";
 import { Badge, Btn, Panel } from "./ui";
 
 export const ZONE_CLS: Record<string, string> = {
@@ -217,6 +217,36 @@ export function BacktestPanel() {
   );
 }
 
+export function IntradayPanel() {
+  const [b, setB] = useState<IntradayBacktest | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { api<IntradayBacktest>("/intraday/backtest").then(setB).catch((e) => setErr((e as Error).message)); }, []);
+  const s = b?.summary;
+  return (
+    <Panel title="Intraday practice · opening-range breakout, last ~60 days" right={b &&
+      <Badge cls={b.enabled ? "bg-up/15 text-up" : ""}>{b.enabled ? `on · ${b.allocation_pct}% of equity` : "off"}</Badge>}>
+      {err && <p className="text-sm text-down">{err}</p>}
+      {!b && !err && <p className="text-sm text-muted">Replaying 15-minute bars…</p>}
+      {s && (
+        <div className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+          <div><div className="text-xs text-muted">Trades</div><div className="num font-semibold">{s.trades}</div>
+            <div className="text-xs text-muted">{s.tickers} stocks · {s.days} days</div></div>
+          <div><div className="text-xs text-muted">Winners</div><div className="num font-semibold">{num(s.win_rate_pct, 0)}%</div></div>
+          <div><div className="text-xs text-muted">Average per trade (after fees)</div>
+            <div className={`num font-semibold ${tone(s.avg_net_pct)}`}>{pct(s.avg_net_pct, 2)}</div>
+            <div className="num text-xs text-muted">{num(s.avg_r, 2)} R</div></div>
+          <div><div className="text-xs text-muted">Exits</div>
+            <div className="num text-xs">target {s.by_exit.target} · stop {s.by_exit.stop} · 15:45 {s.by_exit.time}</div></div>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-muted">
+        Buy when a 15-minute bar closes above the 09:00–09:30 high; stop at that range&apos;s low, target 2× the risk, out by 15:45. Paper only, on
+        Yahoo bars ~15 minutes late, so real fills would differ. Turn on with <code>INTRADAY_ALLOCATION_PCT</code> in backend/.env (0 = off).
+      </p>
+    </Panel>
+  );
+}
+
 const input = "num w-full rounded-md border border-border bg-panel-2 px-2 py-1.5 text-sm outline-none focus:border-accent";
 
 export function SimulatorView() {
@@ -288,6 +318,7 @@ export function SimulatorView() {
           </>
         )}
         <BacktestPanel />
+        <IntradayPanel />
       </div>
     </div>
   );

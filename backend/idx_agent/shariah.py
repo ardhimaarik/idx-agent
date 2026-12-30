@@ -20,7 +20,7 @@ MODEL_CSV = PLAN_DIR / "model_portfolio.csv"
 
 BUCKETS = ("core", "defensive", "cyclical", "value")
 BUCKET_LABELS = {"core": "Core Compounders", "defensive": "Defensive Dividend", "cyclical": "Cyclical Growth",
-                 "value": "Opportunistic Value", "reserve": "Tactical Reserve", "swing": "Swing satellite"}
+                 "value": "Opportunistic Value", "reserve": "Tactical Reserve", "swing": "Swing satellite", "intraday": "Intraday (paper practice)"}
 
 # Never eligible regardless of what the CSV says (riba / non-halal core business).
 BLOCKLIST = {

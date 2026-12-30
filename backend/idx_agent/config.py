@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     swing_allocation_pct: float = 0.0  # swing satellite (legacy default was 40); 0 disables swing scans
     max_position_pct: float = 15.0  # max single position as % of equity
     max_open_swing: int = 5
+    intraday_allocation_pct: float = 0.0  # intraday paper practice book (% of equity); 0 = off
+    intraday_max_open: int = 3
     max_core_holdings: int = 8
     swing_risk_per_trade_pct: float = 1.0  # % equity risked per swing trade (to stop)
     min_avg_value_idr: float = 5_000_000_000  # liquidity filter: 20d avg traded value

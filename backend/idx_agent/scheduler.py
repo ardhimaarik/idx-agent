@@ -7,7 +7,7 @@ import logging
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from . import agent, corporate_actions, data, dca, des_sync, engine, plan, research_refresh, reserve, screener
+from . import agent, corporate_actions, data, dca, des_sync, engine, intraday, plan, research_refresh, reserve, screener
 from .config import get_settings
 from .db import add_alert, now_wib
 
@@ -96,6 +96,13 @@ def job_research_refresh():
     _report("research_refresh", research_refresh.run)
 
 
+def job_intraday_book():
+    """Every 15 min in market hours: intraday paper book (no-op while INTRADAY_ALLOCATION_PCT is 0)."""
+    if not get_settings().intraday_allocation_pct or not _trading_day():
+        return
+    _report("intraday", intraday.run_live)
+
+
 def job_reminder(text: str):
     add_alert(text, "info")
     engine.notify(text)
@@ -112,6 +119,11 @@ def start() -> BackgroundScheduler:
     # first Monday of June / December, after the weekly DES sync has picked up the new list
     sched.add_job(job_screen, CronTrigger(month="6,12", day="1-7", day_of_week="mon", hour=8, timezone=TZ),
                   id="shariah_screen")
+    # ~5 min after each 15-minute bar; 15:46 flattens everything before the pre-closing auction
+    sched.add_job(job_intraday_book, CronTrigger(day_of_week="mon-fri", hour="9-14", minute="5,20,35,50", timezone=TZ),
+                  id="intraday_book")
+    sched.add_job(job_intraday_book, CronTrigger(day_of_week="mon-fri", hour=15, minute="5,20,35,46", timezone=TZ),
+                  id="intraday_book_last")
     sched.add_job(job_research_refresh, CronTrigger(day_of_week="sat", hour=10, timezone=TZ), id="research_refresh")
     sched.add_job(job_weekly_review, CronTrigger(day_of_week="mon", hour=7, minute=30, timezone=TZ), id="weekly_review")
     sched.add_job(job_reminder, CronTrigger(month="1,4,7,10", day=7, hour=19, timezone=TZ), id="quarterly_review",
