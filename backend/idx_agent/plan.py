@@ -6,6 +6,7 @@
     * stock > 15% of NAV -> trim proposal back to 12%
     * bucket > 60% / sector > 30% -> alert (fix with new money, not by selling)
     * PER > 2x 5y average / net debt-EBITDA > 4x with interest cover < 3x -> weekly alert (valuation.py)
+    * an eligible holding / model / watchlist stock at or below its buy-zone price -> alert (once per 30 days)
   Other fundamental triggers (thesis broken, governance, structural change) need human judgement;
   they stay in the journal/review.
 """
@@ -17,7 +18,7 @@ from collections import defaultdict
 
 from . import broker, corporate_actions, des_sync, proposals, reserve, shariah, valuation
 from .config import get_settings
-from .db import Account, now_wib, session
+from .db import Account, now_wib, session, watchlist
 from .dca import business_day_of_month
 
 
@@ -102,6 +103,30 @@ def summary() -> dict:
     }
 
 
+def _buy_zone_tickers() -> list[str]:
+    held = [p["ticker"] for p in broker.portfolio()["positions"] if p["bucket"] != "swing"]
+    return sorted(set(held) | set(shariah.targets()) | set(watchlist()))
+
+
+def buy_zone_check() -> list[str]:
+    """Alert when an eligible stock trades at or below its buy-zone price. Alerts only: DCA sizing is unchanged."""
+    lines = []
+    for t in _buy_zone_tickers():
+        if not shariah.is_eligible(t)[0]:
+            continue
+        v = valuation.value(t)
+        if v.get("zone") != "buy":
+            continue
+        rule = "85%" if v["bucket"] in ("core", "defensive") else "70%"
+        if reserve._alert_once(f"🟢 {t} entered its buy zone: Rp{v['price']:,.0f} ≤ Rp{v['buy_below']:,.0f} "
+                               f"({rule} of fair value Rp{v['fair']:,.0f}, {v['discount_pct']:+.0f}%). "
+                               "Check the thesis still holds before adding.", f"{t} entered its buy zone",
+                               days=30, level="info"):
+            lines.append(f"🟢 {t} in buy zone: Rp{v['price']:,.0f} ≤ Rp{v['buy_below']:,.0f} "
+                         f"(fair Rp{v['fair']:,.0f})")
+    return lines
+
+
 def run_checks() -> str:
     cfg = get_settings()
     if not cfg.shariah:
@@ -146,6 +171,7 @@ def run_checks() -> str:
             if reserve._alert_once(f"Sector {x['sector']} is {x['actual_pct']:.1f}% of NAV (> {cfg.max_sector_pct:g}%).",
                                    f"Sector {x['sector']} is"):
                 lines.append(f"⚖️ sector {x['sector']} {x['actual_pct']:.1f}% > {cfg.max_sector_pct:g}%")
+    lines += buy_zone_check()
     n = proposals.expire_stale()
     if n:
         lines.append(f"⌛ {n} stale proposal(s) expired")

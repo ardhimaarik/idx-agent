@@ -296,3 +296,20 @@ def test_rejected_reserve_buy_returns_money_to_reserve(market):
     proposals.reject(p2.id)  # non-reserve proposals don't touch the reserve
     with session() as s:
         assert s.get(Account, 1).reserve == pytest.approx(res0 + expected)
+
+
+def test_buy_zone_alert_once_and_only_for_eligible(market, monkeypatch):
+    zone = {"TLKM": "buy", "UNVR": "fair", "PGAS": "buy"}
+
+    def fake_value(t):
+        return {"ticker": t, "price": 2000.0, "fair": 3000.0, "buy_below": 2550.0, "discount_pct": -33.3,
+                "zone": zone.get(t), "bucket": "core", "triggers": [], "notes": []}
+
+    monkeypatch.setattr(plan.valuation, "value", fake_value)
+    monkeypatch.setattr(plan, "_buy_zone_tickers", lambda: ["TLKM", "UNVR", "PGAS"])
+    real = shariah.is_eligible
+    monkeypatch.setattr(shariah, "is_eligible", lambda t: (False, "not on DES") if t == "PGAS" else real(t))
+    out = "\n".join(plan.buy_zone_check())
+    assert "TLKM" in out and "UNVR" not in out and "PGAS" not in out
+    assert "Rp2,550" in out
+    assert plan.buy_zone_check() == []  # not again within 30 days

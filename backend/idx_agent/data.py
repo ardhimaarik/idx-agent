@@ -157,8 +157,26 @@ def _row(df: pd.DataFrame, *names: str) -> dict[int, float]:
     return {}
 
 
+MONEY_ROWS = ("eps", "fcf", "ebit", "ebitda", "interest", "net_debt", "total_debt", "cash")
+
+
+def to_idr(fin: dict, rate: float) -> dict:
+    """Statements reported in another currency (e.g. USD for INCO, MDKA, PGAS, ADRO) → IDR at `rate`.
+    Share counts and Yahoo's info fields (trailingEps, sharesOutstanding) are already in IDR / units."""
+    return {k: ({y: v * rate for y, v in fin[k].items()} if k in MONEY_ROWS else fin[k]) for k in fin}
+
+
+def fx_to_idr(currency: str) -> float | None:
+    try:
+        return float(yf.Ticker(f"{currency}IDR=X").history(period="5d")["Close"].dropna().iloc[-1])
+    except Exception as e:  # yfinance raises many things on bad symbols
+        log.warning("fx %s/IDR failed: %s", currency, e)
+        return None
+
+
 def financials(ticker: str) -> dict:
-    """Annual statement lines used by the valuation model (up to ~5 fiscal years). Cached 24h."""
+    """Annual statement lines used by the valuation model (up to ~5 fiscal years), in IDR. Cached 24h.
+    Non-IDR statements are converted at today's rate (so older years' PER is approximate); {} if no rate."""
     sym = to_yahoo(ticker)
 
     def load():
@@ -172,13 +190,18 @@ def financials(ticker: str) -> dict:
         ebit = _row(inc, "EBIT")
         dep = _row(inc, "Reconciled Depreciation")
         ebitda = _row(inc, "Normalized EBITDA", "EBITDA") or {y: ebit[y] + dep.get(y, 0.0) for y in ebit}
-        return {
+        fin = {
             "eps": _row(inc, "Diluted EPS", "Basic EPS"), "fcf": _row(cf, "Free Cash Flow"),
             "ebit": ebit, "ebitda": ebitda, "interest": _row(inc, "Interest Expense"),
             "net_debt": _row(bs, "Net Debt"), "total_debt": _row(bs, "Total Debt"),
             "cash": _row(bs, "Cash And Cash Equivalents"), "shares": _row(bs, "Ordinary Shares Number"),
             "eps_ttm": info.get("trailingEps"), "shares_out": info.get("sharesOutstanding"),
         }
+        cur = info.get("financialCurrency") or "IDR"
+        if cur == "IDR":
+            return fin
+        rate = fx_to_idr(cur)
+        return to_idr(fin, rate) if rate else {}
 
     return _cached(f"fin:{sym}", 24 * 3600, load)
 

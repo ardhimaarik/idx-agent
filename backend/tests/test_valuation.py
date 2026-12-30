@@ -54,3 +54,12 @@ def test_bank_uses_per_only(monkeypatch):
     _fake(monkeypatch, {2023: 100.0, 2024: 100.0}, net_debt=10_000.0, ebit=1.0, sector="Financials")
     r = v._value("BRIS")
     assert r["dcf_fair"] is None and "DEBT" not in r["triggers"] and r["fair"] == pytest.approx(1000.0)
+
+
+def test_usd_statements_are_converted_to_idr():
+    fin = {"eps": {2025: 0.01}, "fcf": {2025: 1e6}, "ebit": {2025: 2.0}, "ebitda": {2025: 3.0}, "interest": {2025: 1.0},
+           "net_debt": {2025: 5.0}, "total_debt": {}, "cash": {}, "shares": {2025: 100.0},
+           "eps_ttm": 160.0, "shares_out": 100.0}
+    out = data.to_idr(fin, 16_000.0)
+    assert out["eps"] == {2025: 160.0} and out["fcf"] == {2025: 1.6e10} and out["net_debt"] == {2025: 80_000.0}
+    assert out["shares"] == {2025: 100.0} and out["eps_ttm"] == 160.0  # counts and Yahoo's IDR fields untouched
