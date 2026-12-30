@@ -368,3 +368,16 @@ def test_rights_issue_needs_a_holding_and_passes_the_guards(market, monkeypatch)
     real = shariah.is_eligible
     monkeypatch.setattr(shariah, "is_eligible", lambda t: (False, "not on DES") if t == "ICBP" else real(t))
     assert proposals.approve(p.id).status == "FAILED"  # guards still apply to an exercise
+
+
+def test_swing_budget_scales_the_long_term_plan(market, monkeypatch):
+    cfg = get_settings()
+    base = {t: x.target_pct for t, x in shariah.targets().items()}
+    monkeypatch.setattr(cfg, "swing_allocation_pct", 10.0)
+    assert shariah.targets()["TLKM"].target_pct == pytest.approx(base["TLKM"] * 0.9)
+    bt = shariah.bucket_targets()
+    assert bt["reserve"] == pytest.approx(cfg.reserve_target_pct * 0.9) and bt["swing"] == 10.0
+    assert sum(bt.values()) == pytest.approx(100.0)
+    monkeypatch.setattr(cfg, "swing_allocation_pct", 0.0)
+    assert shariah.targets()["TLKM"].target_pct == pytest.approx(base["TLKM"])
+    assert "swing" not in shariah.bucket_targets()

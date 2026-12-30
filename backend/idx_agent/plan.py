@@ -52,7 +52,7 @@ def summary() -> dict:
     bt = shariah.bucket_targets()
     for b in (*shariah.BUCKETS, "swing", "intraday", "reserve"):
         mv = pf["reserve"] if b == "reserve" else sum(p["market_value"] for p in pf["positions"] if p["bucket"] == b)
-        if b in ("swing", "intraday") and not mv:
+        if b in ("swing", "intraday") and not mv and not bt.get(b):
             continue
         buckets.append({"bucket": b, "label": shariah.BUCKET_LABELS[b], "target_pct": bt.get(b, 0.0),
                         "actual_pct": mv / nav * 100, "value": mv})
@@ -85,7 +85,7 @@ def summary() -> dict:
                    "max_sector_pct": cfg.max_sector_pct, "max_bucket_pct": cfg.max_bucket_pct,
                    "sell_cooldown_days": cfg.sell_cooldown_days, "quarantine_days": cfg.quarantine_days},
         "reserve_state": {
-            "balance": pf["reserve"], "pct_nav": pf["reserve"] / nav * 100, "target_pct": cfg.reserve_target_pct,
+            "balance": pf["reserve"], "pct_nav": pf["reserve"] / nav * 100, "target_pct": shariah.reserve_target_pct(),
             "floor_pct": cfg.reserve_floor_pct, "yield_pct": cfg.reserve_yield_pct,
             "episode_active": st.episode_active, "episode_start_balance": st.episode_start_balance,
             "deployed": st.deployed, "level_reached": st.level, "market": ms,

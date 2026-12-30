@@ -94,8 +94,18 @@ def universe() -> dict[str, UniverseRow]:
     return _universe_cached(_mtime(UNIVERSE_CSV))
 
 
+def long_term_scale() -> float:
+    """Share of NAV for the long-term plan: all of it, minus the swing satellite's cash when swing is on."""
+    return 1 - get_settings().swing_allocation_pct / 100
+
+
+def reserve_target_pct() -> float:
+    return get_settings().reserve_target_pct * long_term_scale()
+
+
 def model_portfolio() -> list[Target]:
-    return list(_model_cached(_mtime(MODEL_CSV)))
+    k = long_term_scale()
+    return [Target(t.ticker, t.bucket, t.target_pct * k) for t in _model_cached(_mtime(MODEL_CSV))]
 
 
 def targets() -> dict[str, Target]:
@@ -106,7 +116,9 @@ def bucket_targets() -> dict[str, float]:
     out = {b: 0.0 for b in BUCKETS}
     for t in model_portfolio():
         out[t.bucket] += t.target_pct
-    out["reserve"] = get_settings().reserve_target_pct
+    out["reserve"] = reserve_target_pct()
+    if get_settings().swing_allocation_pct > 0:
+        out["swing"] = get_settings().swing_allocation_pct
     return out
 
 

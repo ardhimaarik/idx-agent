@@ -137,7 +137,7 @@ def _top_up_reserve(contribution: float) -> float:
             return 0.0  # bear episode: reserve is being deployed, don't refill it
     pf = broker.portfolio()
     nav, reserve, cash = pf["equity"], pf["reserve"], pf["cash"]
-    target = nav * cfg.reserve_target_pct / 100
+    target = nav * shariah.reserve_target_pct() / 100
     if reserve >= target:
         return 0.0
     if reserve < nav * cfg.reserve_floor_pct / 100:
