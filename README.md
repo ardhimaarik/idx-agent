@@ -118,6 +118,50 @@ Stop any `idx-agent serve` / `npm run dev` you started by hand first (same ports
 `caffeinate -s`, so the Mac doesn't sleep while plugged in (the display still does). On battery it sleeps as usual
 and nothing runs then; for true 24/7, run the same commands on an always-on machine (a small VPS or a mini PC).
 
+### Run it on a Raspberry Pi (24/7)
+
+A Raspberry Pi 4 or 5 (4 GB or more) with **64-bit** Raspberry Pi OS can run both parts around the clock.
+`deploy/raspi/install.sh` sets them up as systemd services that start at boot and restart if they crash.
+
+1. **Install the tools** (once), on the Pi:
+   ```bash
+   sudo apt update && sudo apt install -y git curl
+   curl -LsSf https://astral.sh/uv/install.sh | sh          # uv (it installs Python 3.13 itself)
+   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt install -y nodejs   # Node 22
+   exec $SHELL -l                                             # reload PATH so `uv` is found
+   ```
+2. **Get the code:**
+   ```bash
+   git clone https://github.com/ardhimaarik/idx-agent.git && cd idx-agent
+   ```
+3. **Add your settings.** Either copy your Mac's file across, from the Mac:
+   `scp backend/.env pi@raspberrypi.local:idx-agent/backend/.env` (use your Pi's user and address),
+   or start from the example (`cp backend/.env.example backend/.env`) and fill in the keys later in Settings.
+4. **Stop the Mac's backend first** (`deploy/macos/uninstall.sh`, or quit `idx-agent serve`). A Telegram bot
+   can only be connected to one running backend; if both run with the same token, they fight over the messages.
+   (Or create a second bot for the Pi.)
+5. **Install the services**, on the Pi:
+   ```bash
+   ./deploy/raspi/install.sh
+   ```
+   The first run takes several minutes (Python packages, then the dashboard build). It asks for your
+   password once, to write the services.
+6. **Open the dashboard** from any device on your home network: `http://raspberrypi.local:3000`
+   (or the Pi's IP address). Check the health panel on the Plan page and "Telegram on" in the sidebar.
+
+| Task | Command (on the Pi) |
+|---|---|
+| Status | `systemctl status idx-agent-backend idx-agent-dashboard` |
+| Live logs | `journalctl -u idx-agent-backend -f` |
+| Restart (e.g. after editing `.env`) | `sudo systemctl restart idx-agent-backend` |
+| Update to the latest code | `git pull && ./deploy/raspi/install.sh` |
+| Remove the services | `./deploy/raspi/uninstall.sh` (keeps your data and `.env`) |
+
+The Pi starts with its own empty paper account (`backend/data/` is not in git). The dashboard has **no login**:
+anyone on your network who can open it can place paper trades and change settings (keys are shown masked).
+Keep it on your home network; don't forward port 3000 on your router. For access from outside, use a VPN such
+as Tailscale. The scheduler uses Jakarta time whatever the Pi's own clock zone is.
+
 ## How the plan works
 
 | Piece | Behaviour |
