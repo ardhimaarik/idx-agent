@@ -358,7 +358,7 @@ function StockView({ ticker, status, run, busy }: { ticker: string; status: Stat
           {status?.shariah && (
             <select value={trigger} onChange={(e) => setTrigger(e.target.value)} title="Why are you selling?"
               className="rounded-md border border-border bg-panel px-2 py-1.5 text-sm">
-              <option value="">No exit trigger (urge, max 5%)</option>
+              <option value="">No exit trigger (urge, max 5%, min 1 lot)</option>
               <option value="THESIS_BROKEN">Thesis broken</option>
               <option value="OVERVALUATION">Overvaluation (PER &gt; 2× 5y avg)</option>
               <option value="GOVERNANCE">Governance red flag</option>

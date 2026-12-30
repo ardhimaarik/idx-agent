@@ -42,7 +42,7 @@ HELP = """IDX paper-trading agent 🇮🇩 (Shariah DCA plan)
 /analyze BBCA — neutral analysis of any IDX stock (incl. non-Shariah), no trades
 /profile shariah|legacy — switch strategy profile
 /buy BBCA 10 — paper buy 10 lots
-/sell TLKM [lots] [TRIGGER] — paper sell; no trigger = max 5% of the position
+/sell TLKM [lots] [TRIGGER] — paper sell; no trigger = max 5% of the position (min 1 lot)
 /watch BBCA [note] · /unwatch BBCA · /watchlist
 /autopilot on|off"""
 
@@ -315,7 +315,7 @@ async def cmd_buy(update: Update, ctx):
 
 
 async def cmd_sell(update: Update, ctx):
-    """/sell TLKM [lots] [TRIGGER]: without a trigger it is an urge sell (max 5% of the position)."""
+    """/sell TLKM [lots] [TRIGGER]: without a trigger it is an urge sell (max 5% of the position, at least 1 lot, never all)."""
     if not await _guard(update):
         return
     from .guards import EXIT_TRIGGERS
@@ -328,7 +328,7 @@ async def cmd_sell(update: Update, ctx):
         await update.message.reply_text(f"✅ {fill.text()}")
     except (IndexError, ValueError):
         await update.message.reply_text("Usage: /sell TLKM [lots] [TRIGGER]\nTriggers: " + " ".join(sorted(EXIT_TRIGGERS))
-                                        + "\nNo trigger = urge sell, max 5% of the position.")
+                                        + "\nNo trigger = urge sell, max 5% of the position (min 1 lot).")
     except broker.OrderError as e:
         await update.message.reply_text(f"⚠️ {e}")
 

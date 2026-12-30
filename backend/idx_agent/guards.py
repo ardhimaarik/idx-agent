@@ -178,21 +178,21 @@ def sell_trigger_known(ctx: GuardContext) -> str | None:
 
 
 def urge_sell_cap(ctx: GuardContext) -> str | None:
-    """A sell without an exit trigger is an urge: at most 5% of the position, never all of it."""
+    """A sell without an exit trigger is an urge: at most 5% of the position (at least 1 lot), never all of it."""
     i = ctx.intent
     if not _is_core_sell(i) or i.trigger.upper() in EXIT_TRIGGERS:
         return None
     held = (ctx.held() or {}).get("lots", 0)
-    cap = int(held * URGE_SELL_MAX_PCT // 100)
+    cap = min(max(1, int(held * URGE_SELL_MAX_PCT // 100)), held - 1)  # 1 lot for positions under 20 lots
     if i.lots <= cap:
         return None
     hint = ("If this is a real exit, name the trigger (THESIS_BROKEN, OVERVALUATION, GOVERNANCE, DEBT, "
             "STRUCTURAL, ROTATION).")
-    if cap == 0:
-        return (f"a sell without an exit trigger is capped at {URGE_SELL_MAX_PCT}% of the position; {i.ticker} has "
-                f"{held} lot(s), so even 1 lot is too much (needs ≥{100 // URGE_SELL_MAX_PCT} lots). {hint}")
-    return (f"a sell without an exit trigger is capped at {URGE_SELL_MAX_PCT}% of the position: at most {cap} of "
-            f"{held} lots of {i.ticker}, never the full position. {hint}")
+    if cap <= 0:
+        return (f"a sell without an exit trigger never sells the full position, and {i.ticker} is down to its only "
+                f"lot. {hint}")
+    return (f"a sell without an exit trigger is capped at {URGE_SELL_MAX_PCT}% of the position (min 1 lot): at most "
+            f"{cap} of {held} lots of {i.ticker}, never the full position. {hint}")
 
 
 def quarter_start(d: datetime) -> datetime:

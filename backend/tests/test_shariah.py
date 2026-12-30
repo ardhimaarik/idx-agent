@@ -326,3 +326,15 @@ def test_buy_zone_breaks_near_ties_only():
     assert dca.allocate(one_lot, t, {"B": 200_000}, p, 10_000_000, 0, in_zone={"B"}) == {"A": 1}
     # being in the zone never buys a stock that is at target
     assert dca.allocate(one_lot, {"B": 10}, {"B": 1_000_000}, {"B": 1000}, 10_000_000, 0, in_zone={"B"}) == {}
+
+
+def test_small_position_may_urge_sell_one_lot_but_never_all(market):
+    broker.buy("TLKM", 8)
+    _intent_aged("TLKM")
+    with pytest.raises(broker.OrderError, match="at most 1 of 8 lots"):
+        broker.sell("TLKM", 2)
+    assert broker.sell("TLKM", 1).lots == 1  # under 20 lots: 1 lot allowed (5% would be 0)
+    broker.buy("ICBP", 1)
+    _intent_aged("ICBP")
+    with pytest.raises(broker.OrderError, match="only lot"):
+        broker.sell("ICBP", 1)  # 1 lot = the full position
