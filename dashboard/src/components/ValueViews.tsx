@@ -25,13 +25,13 @@ export function ValuationPanel({ ticker }: { ticker: string }) {
           {row(`Buy below (${v.bucket === "cyclical" || v.bucket === "value" ? "70" : "85"}%)`, v.buy_below ? rp(v.buy_below) : "–")}
           {row("Price vs fair", pct(v.discount_pct, 0))}
           {row("DCF / PER-based", `${v.dcf_fair ? num(v.dcf_fair) : "–"} / ${v.relative_fair ? num(v.relative_fair) : "–"}`)}
-          {row(`PER now / ${v.pe_years ?? 0}y avg`, `${num(v.pe_now, 1)}× / ${num(v.pe_avg5, 1)}×`)}
+          {row(`PER now / ${v.pe_years ?? 0}y median · avg`, `${num(v.pe_now, 1)}× / ${num(v.pe_median, 1)}× · ${num(v.pe_avg5, 1)}×`)}
           {row("Net debt/EBITDA · int. cover", `${num(v.nd_ebitda, 1)}× · ${num(v.interest_cover, 1)}×`)}
           {v.triggers.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1">{v.triggers.map((t) => <Badge key={t} cls="bg-down/15 text-down">{t} firing</Badge>)}</div>
           )}
           {v.notes.length > 0 && <p className="mt-2 text-xs text-muted">{v.notes.join(" · ")}</p>}
-          <p className="mt-2 text-xs text-muted">DCF 10y, WACC 11%, terminal 4%, from Yahoo statements. Triggers alert only; they never sell.</p>
+          <p className="mt-2 text-xs text-muted">Fair value = the lower of DCF (10y, WACC 11%, terminal 4%, owners' share) and median PER × EPS. From Yahoo statements. Triggers alert only; they never sell.</p>
         </>
       )}
     </Panel>

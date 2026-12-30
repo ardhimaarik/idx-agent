@@ -24,16 +24,18 @@ def test_eps_cagr_and_pe_history():
     assert v.pe_history({2023: 100, 2024: -5}, {2023: 1500, 2024: 900}) == {2023: 15.0}
 
 
-def _fake(monkeypatch, eps, ebitda=100.0, net_debt=0.0, ebit=50.0, interest=5.0, price=1000.0, sector="Consumer"):
-    fin = {"eps": eps, "fcf": {2024: 10.0, 2023: 10.0, 2022: 10.0}, "ebit": {2024: ebit}, "ebitda": {2024: ebitda},
+def _fake(monkeypatch, eps, ebitda=100.0, net_debt=0.0, ebit=50.0, interest=5.0, price=1000.0, sector="Consumer",
+          fcf=10.0, minority_ni=0.0, bucket="core", eps_ttm=None):
+    fin = {"eps": eps, "fcf": {2024: fcf, 2023: fcf, 2022: fcf}, "ebit": {2024: ebit}, "ebitda": {2024: ebitda},
            "interest": {2024: -interest}, "net_debt": {2024: net_debt}, "total_debt": {}, "cash": {}, "shares": {},
-           "eps_ttm": eps[max(eps)], "shares_out": 1.0}
+           "net_income": {2024: 100.0}, "minority_ni": {2024: -minority_ni},
+           "eps_ttm": eps_ttm or eps[max(eps)], "shares_out": 1.0}
     idx = pd.to_datetime(["2022-12-30", "2023-12-29", "2024-12-30"])
     monkeypatch.setattr(data, "financials", lambda t: fin)
     monkeypatch.setattr(data, "history", lambda t, period="1y": pd.DataFrame({"close": [1000.0] * 3}, index=idx))
     monkeypatch.setattr(data, "quote", lambda t: type("Q", (), {"price": price})())
     monkeypatch.setattr(v.shariah, "sector_of", lambda t: sector)
-    monkeypatch.setattr(v.shariah, "bucket_of", lambda t: "core")
+    monkeypatch.setattr(v.shariah, "bucket_of", lambda t: bucket)
 
 
 def test_overvaluation_trigger(monkeypatch):
@@ -63,3 +65,27 @@ def test_usd_statements_are_converted_to_idr():
     out = data.to_idr(fin, 16_000.0)
     assert out["eps"] == {2025: 160.0} and out["fcf"] == {2025: 1.6e10} and out["net_debt"] == {2025: 80_000.0}
     assert out["shares"] == {2025: 100.0} and out["eps_ttm"] == 160.0  # counts and Yahoo's IDR fields untouched
+
+
+def test_dcf_counts_only_the_owners_share(monkeypatch):
+    _fake(monkeypatch, {2023: 100.0, 2024: 100.0}, fcf=1000.0, minority_ni=25.0)  # minorities earn 20% of profit
+    r = v._value("XXXX")
+    assert r["owner_share"] == pytest.approx(0.8)
+    assert r["dcf_fair"] == pytest.approx(v.dcf_per_share(1000.0, 0.0, 0.0, 1.0) * 0.8)
+
+
+def test_fair_is_the_lower_of_dcf_and_median_per(monkeypatch):
+    # PERs 10, 10, 40 → median 10 (mean would be 20); DCF of FCF 1,000 is far above 10 × 100
+    _fake(monkeypatch, {2022: 100.0, 2023: 100.0, 2024: 25.0}, fcf=1000.0, eps_ttm=100.0)
+    r = v._value("XXXX")
+    assert r["pe_median"] == pytest.approx(10.0) and r["relative_fair"] == pytest.approx(1000.0)
+    assert r["dcf_fair"] > r["relative_fair"] and r["fair"] == pytest.approx(r["relative_fair"])
+
+
+def test_cyclicals_use_average_earnings_and_tiny_earnings_give_no_per_value(monkeypatch):
+    _fake(monkeypatch, {2022: 100.0, 2023: 100.0, 2024: 100.0}, fcf=-1.0, bucket="cyclical", eps_ttm=40.0)
+    r = v._value("XXXX")  # PER 10 × average EPS 100, not × the trough 40
+    assert r["relative_fair"] == pytest.approx(1000.0) and r["buy_below"] == pytest.approx(700.0)
+    _fake(monkeypatch, {2022: 10.0, 2023: 10.0, 2024: 10.0}, fcf=-1.0)  # PER 100 every year
+    r = v._value("XXXX")
+    assert r["relative_fair"] is None and r["fair"] is None and r["zone"] is None

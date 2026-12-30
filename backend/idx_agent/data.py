@@ -157,7 +157,7 @@ def _row(df: pd.DataFrame, *names: str) -> dict[int, float]:
     return {}
 
 
-MONEY_ROWS = ("eps", "fcf", "ebit", "ebitda", "interest", "net_debt", "total_debt", "cash")
+MONEY_ROWS = ("eps", "fcf", "ebit", "ebitda", "interest", "net_debt", "total_debt", "cash", "net_income", "minority_ni")
 
 
 def to_idr(fin: dict, rate: float) -> dict:
@@ -195,6 +195,7 @@ def financials(ticker: str) -> dict:
             "ebit": ebit, "ebitda": ebitda, "interest": _row(inc, "Interest Expense"),
             "net_debt": _row(bs, "Net Debt"), "total_debt": _row(bs, "Total Debt"),
             "cash": _row(bs, "Cash And Cash Equivalents"), "shares": _row(bs, "Ordinary Shares Number"),
+            "net_income": _row(inc, "Net Income"), "minority_ni": _row(inc, "Minority Interests"),
             "eps_ttm": info.get("trailingEps"), "shares_out": info.get("sharesOutstanding"),
         }
         cur = info.get("financialCurrency") or "IDR"

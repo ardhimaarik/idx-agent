@@ -1,10 +1,13 @@
 """Fair value, buy zones and the deck's two quantitative exit triggers.
 
 Model (from the strategy deck):
-  - relative: 5-year average PER (year-end close ÷ that year's EPS) × trailing EPS;
+  - relative: median PER over ~5 years (year-end close ÷ that year's EPS) × trailing EPS; cyclical/value
+    stocks use average EPS over the years instead (earnings swing with the cycle); no relative value when
+    the median PER is above MAX_USABLE_PE (earnings too small to mean anything);
   - DCF: 10 years, WACC 11% (deck 10–12%), terminal growth 4%; base FCF = average of the last 3 years;
-    growth = EPS CAGR clamped to 0–10% for years 1–5, fading linearly to 4% by year 10;
-  - fair value = DCF when it can be computed, else the relative value;
+    growth = EPS CAGR clamped to 0–10% for years 1–5, fading linearly to 4% by year 10; equity value is
+    scaled to the owners' share of profit (net income ÷ (net income + minority interests));
+  - fair value = the lower of the two (conservative; calibrated 2026-12-31 against analyst targets);
   - buy zone: ≤85% of fair value for core/defensive, ≤70% for cyclical/value;
   - OVERVALUATION trigger: PER > 2× its 5-year average;
   - DEBT trigger: net debt / EBITDA > 4× and interest cover (EBIT / interest) < 3×.
@@ -14,9 +17,12 @@ Triggers only flag and alert; selling stays a human decision (cooling-off, journ
 
 from __future__ import annotations
 
+import statistics
+
 from . import data, shariah
 
 WACC, TERMINAL, YEARS = 0.11, 0.04, 10
+MAX_USABLE_PE = 40
 BUY_ZONE = {"core": 0.85, "defensive": 0.85, "cyclical": 0.70, "value": 0.70}
 
 
@@ -68,10 +74,15 @@ def _value(ticker: str) -> dict:
             closes[int(y)] = float(c)
     pes = pe_history(fin["eps"], closes)
     pe_avg = sum(pes.values()) / len(pes) if pes else None
+    pe_med = statistics.median(pes.values()) if pes else None
     eps_ttm = fin.get("eps_ttm") or fin["eps"][max(fin["eps"])]
     pe_now = out["price"] / eps_ttm if out["price"] and eps_ttm and eps_ttm > 0 else None
-    out.update(eps_ttm=eps_ttm, pe_now=pe_now, pe_avg5=pe_avg, pe_years=len(pes),
-               relative_fair=pe_avg * eps_ttm if pe_avg and eps_ttm and eps_ttm > 0 else None)
+    eps_rel = statistics.mean(fin["eps"].values()) if bucket in ("cyclical", "value") else eps_ttm
+    out.update(eps_ttm=eps_ttm, pe_now=pe_now, pe_avg5=pe_avg, pe_median=pe_med, pe_years=len(pes), relative_fair=None)
+    if pe_med and pe_med > MAX_USABLE_PE:
+        out["notes"].append(f"median PER {pe_med:.0f}× (earnings near zero): no PER-based value")
+    elif pe_med and eps_rel and eps_rel > 0:
+        out["relative_fair"] = pe_med * eps_rel
     if pe_now and pe_avg and pe_now > 2 * pe_avg:
         out["triggers"].append("OVERVALUATION")
         out["notes"].append(f"PER {pe_now:.1f}× is more than 2× its {len(pes)}-year average {pe_avg:.1f}×")
@@ -85,7 +96,11 @@ def _value(ticker: str) -> dict:
             (fin["total_debt"].get(max(fin["total_debt"]), 0.0) - fin["cash"].get(max(fin["cash"]), 0.0)
              if fin["total_debt"] and fin["cash"] else 0.0)
         shares = fin.get("shares_out") or (fin["shares"][max(fin["shares"])] if fin["shares"] else 0)
-        out.update(growth=g, fcf_base=fcf, net_debt=nd, dcf_fair=dcf_per_share(fcf, g, nd, shares or 0))
+        y = max(fin.get("net_income") or {0: 0})
+        ni, mi = fin.get("net_income", {}).get(y, 0.0), abs(fin.get("minority_ni", {}).get(y, 0.0))
+        owner = min(max(ni / (ni + mi), 0.3), 1.0) if ni > 0 else 1.0
+        dcf = dcf_per_share(fcf, g, nd, shares or 0)
+        out.update(growth=g, fcf_base=fcf, net_debt=nd, owner_share=owner, dcf_fair=dcf * owner if dcf else None)
         if out["dcf_fair"] is None:
             out["notes"].append("DCF not possible (negative free cash flow or no share count)")
         y = max(fin["ebitda"]) if fin["ebitda"] else None
@@ -101,7 +116,7 @@ def _value(ticker: str) -> dict:
     else:
         out["notes"].append("bank: DCF and debt ratios not used; fair value from PER history")
 
-    fair = out["dcf_fair"] or out["relative_fair"]
+    fair = min((x for x in (out["dcf_fair"], out["relative_fair"]) if x and x > 0), default=None)
     out["fair"] = fair
     out["buy_below"] = fair * BUY_ZONE.get(bucket, 0.70) if fair else None
     out["discount_pct"] = (out["price"] / fair - 1) * 100 if fair and out["price"] else None

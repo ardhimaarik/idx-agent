@@ -110,7 +110,7 @@ export type Health = { status: "ok" | "warn" | "error"; checked_at: string; chec
 
 export type Valuation = {
   ticker: string; price: number | null; triggers: string[]; notes: string[]; bucket?: string;
-  eps_ttm?: number | null; pe_now?: number | null; pe_avg5?: number | null; pe_years?: number;
+  eps_ttm?: number | null; pe_now?: number | null; pe_avg5?: number | null; pe_median?: number | null; pe_years?: number;
   relative_fair?: number | null; dcf_fair?: number | null; growth?: number; fair?: number | null; buy_below?: number | null;
   discount_pct?: number | null; zone?: "buy" | "fair" | "above fair" | null; nd_ebitda?: number | null; interest_cover?: number | null;
 };
