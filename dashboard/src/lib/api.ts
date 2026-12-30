@@ -125,3 +125,9 @@ export type Scorecard = {
     fair_low: number | null; fair_high: number | null; horizons: Record<"3m" | "6m" | "12m", ScoreHorizon> }[];
   summary: Record<"3m" | "6m" | "12m", { scored: number; right: number; pending: number; fair_scored: number; toward_fair: number }>;
 };
+export type DcaBacktest = {
+  months: { date: string; contributed: number; nav: number; ihsg_nav: number }[];
+  summary: { start: string; end: string; months: number; years: number; contributed: number; final_nav: number; irr_pct: number | null;
+    ihsg_final: number; ihsg_irr_pct: number | null; dividends: number; reserve: number; max_drawdown_pct: number;
+    late_start: Record<string, string>; no_data: string[] };
+};

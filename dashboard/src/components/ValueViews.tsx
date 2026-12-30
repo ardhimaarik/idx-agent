@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, compact, num, pct, rp, when, type ResearchItem, type Scorecard, type Simulation, type Valuation } from "@/lib/api";
+import { api, compact, num, pct, rp, when, type DcaBacktest, type ResearchItem, type Scorecard, type Simulation, type Valuation } from "@/lib/api";
 import { Badge, Btn, Panel } from "./ui";
 
 export const ZONE_CLS: Record<string, string> = {
@@ -147,6 +147,76 @@ function FanChart({ s, real }: { s: Simulation; real: boolean }) {
   );
 }
 
+function Lines({ series, labels }: { series: { values: number[]; color: string; dashed?: boolean; name: string }[]; labels: string[] }) {
+  const W = 720, H = 240, P = 48;
+  const max = Math.max(...series.flatMap((s) => s.values)) || 1;
+  const n = labels.length;
+  const x = (i: number) => P + (i / Math.max(1, n - 1)) * (W - P - 8);
+  const y = (v: number) => H - 24 - (v / max) * (H - 40);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
+  const yearMarks = labels.map((l, i) => [l, i] as const).filter(([l], i) => i > 0 && l.slice(5, 7) === "01"); // each January
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Backtest value over time">
+      {ticks.map((t) => (
+        <g key={t}>
+          <line x1={P} x2={W - 8} y1={y(t)} y2={y(t)} stroke="var(--border)" strokeWidth="1" />
+          <text x={P - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="var(--muted)">{compact(t)}</text>
+        </g>
+      ))}
+      {yearMarks.filter((_, k) => k % 2 === 0).map(([l, i]) => (
+        <text key={l} x={x(i)} y={H - 6} textAnchor="middle" fontSize="10" fill="var(--muted)">{l.slice(0, 4)}</text>
+      ))}
+      {series.map((s) => (
+        <path key={s.name} d={s.values.map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join(" ")} fill="none"
+          stroke={s.color} strokeWidth={s.dashed ? 1.5 : 2.5} strokeDasharray={s.dashed ? "5 4" : undefined} />
+      ))}
+    </svg>
+  );
+}
+
+export function BacktestPanel() {
+  const [years, setYears] = useState(10);
+  const [b, setB] = useState<DcaBacktest | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    setB(null); setErr(null);
+    api<DcaBacktest>(`/backtest/dca?years=${years}`).then(setB).catch((e) => setErr((e as Error).message));
+  }, [years]);
+  const s = b?.summary;
+  return (
+    <Panel title="Backtest on real prices · your model portfolio" right={
+      <div className="flex gap-1">{[3, 5, 10].map((y) => (
+        <button key={y} onClick={() => setYears(y)} className={`rounded px-2 py-0.5 text-xs ${y === years ? "bg-accent text-white" : "text-muted hover:text-text"}`}>{y}y</button>
+      ))}</div>
+    }>
+      {err && <p className="text-sm text-down">{err}</p>}
+      {!b && !err && <p className="text-sm text-muted">Replaying {years} years of prices…</p>}
+      {b && s && (
+        <>
+          <div className="mb-3 grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
+            <div><div className="text-xs text-muted">Put in</div><div className="num font-semibold">Rp {compact(s.contributed)}</div></div>
+            <div><div className="text-xs text-muted">Plan ended at</div><div className="num font-semibold">Rp {compact(s.final_nav)}</div>
+              <div className="num text-xs text-muted">{pct(s.irr_pct, 1)} / yr · dividends Rp {compact(s.dividends)}</div></div>
+            <div><div className="text-xs text-muted">Same money in IHSG</div><div className="num font-semibold">Rp {compact(s.ihsg_final)}</div>
+              <div className="num text-xs text-muted">{pct(s.ihsg_irr_pct, 1)} / yr (no dividends)</div></div>
+            <div><div className="text-xs text-muted">Worst fall</div><div className="num font-semibold text-down">{pct(s.max_drawdown_pct, 1)}</div></div>
+          </div>
+          <Lines labels={b.months.map((m) => m.date)} series={[
+            { name: "plan", values: b.months.map((m) => m.nav), color: "var(--accent)" },
+            { name: "ihsg", values: b.months.map((m) => m.ihsg_nav), color: "var(--muted)" },
+            { name: "in", values: b.months.map((m) => m.contributed), color: "var(--muted)", dashed: true },
+          ]} />
+          <p className="mt-2 text-xs text-muted">
+            Red: the plan ({s.start} → {s.end}, monthly DCA, dividends to cash, reserve at its yield) · grey: same money in IHSG · dashed: money put in.
+            {Object.keys(s.late_start).length > 0 && ` Listed later: ${Object.entries(s.late_start).map(([t, d]) => `${t} (${d})`).join(", ")}.`}
+            {" "}Flattered by hindsight: today&apos;s stock picks and Shariah list are used for the whole period. The bear-market reserve ladder isn&apos;t simulated.
+          </p>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 const input = "num w-full rounded-md border border-border bg-panel-2 px-2 py-1.5 text-sm outline-none focus:border-accent";
 
 export function SimulatorView() {
@@ -217,6 +287,7 @@ export function SimulatorView() {
             </Panel>
           </>
         )}
+        <BacktestPanel />
       </div>
     </div>
   );

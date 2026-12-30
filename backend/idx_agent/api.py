@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from . import (agent, broker, corporate_actions, data, dca, des_sync, engine, envfile, health, plan, proposals, reserve, scheduler, shariah,
+from . import (agent, broker, corporate_actions, data, dca, dca_backtest, des_sync, engine, envfile, health, plan, proposals, reserve, scheduler, shariah,
                research_score, simulate, telegram_bot, valuation)
 from .config import get_settings
 from .db import (Alert, EquitySnapshot, JournalEntry, Order, Research, Signal, WatchItem, engine as db_engine,
@@ -110,6 +110,16 @@ def simulate_plan(years: int = 20, monthly: float | None = None, start: float | 
     if start < 0 or monthly < 0:
         raise HTTPException(400, "start and monthly must be ≥ 0")
     return simulate.simulate(start, monthly, years, rets, div_yield / 100, inflation / 100)
+
+
+@app.get("/api/backtest/dca")
+def backtest_dca(years: int = 10):
+    """Monthly DCA plan replayed on real prices (first call fetches price history: ~20 s)."""
+    if not 1 <= years <= 20:
+        raise HTTPException(400, "years 1-20")
+    out = dca_backtest.run_live(years)
+    out["months"] = [{k: m[k] for k in ("date", "contributed", "nav", "ihsg_nav")} for m in out["months"]]
+    return out
 
 
 @app.get("/api/health")
