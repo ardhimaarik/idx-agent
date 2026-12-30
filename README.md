@@ -1,5 +1,7 @@
 # IDX Agent: Shariah DCA monitor, researcher and paper trader for the Indonesia Stock Exchange
 
+![Plan view: buckets against target, the reserve ladder and holdings](docs/screenshots/plan.png)
+
 The agent runs the **100% Shariah DCA family-wealth plan** from `Strategic_Investment_Deck_Shariah_IDX_Mei2026`
 as a paper portfolio:
 - only stocks on the Daftar Efek Syariah (DES), split into 5 buckets;
@@ -28,6 +30,39 @@ dashboard/        Next.js terminal UI (proxies /api to the backend)
 docs/RESEARCH.md  research on the reference apps, courses and the strategy deck
 reff-app/         reference projects (not used at runtime)
 ```
+
+## A tour of the dashboard
+
+Real screenshots of a paper account, taken on 31 December 2026 (prices are Yahoo's, ~15 minutes late).
+New to the app? Open **Guide / Panduan** in the sidebar for step-by-step help in English or Bahasa Indonesia.
+
+**Stock page.** Chart with SMA 20/50/200, Shariah status, the valuation panel (fair value, buy-below price, zone),
+technicals, fundamentals and news. Paper buy and sell sit at the top; a sell without an exit trigger is capped at 5% (min 1 lot).
+
+![TLKM stock page with chart, valuation, technicals and news](docs/screenshots/stock.png)
+
+**Proposals.** Everything the DCA, the reserve, the exit checks, rights issues and Claude want to trade waits here for
+your approval. The guards run again when you approve.
+
+![Proposals: rights-issue form, pending approvals and history](docs/screenshots/proposals.png)
+
+**Screener.** Every DES stock filtered for liquidity, size, ROE, cash flow and debt, ranked cheapest against fair value.
+"Watch" starts the 90-day watchlist wait; nothing is bought.
+
+![Shariah screener: 42 of 121 liquid DES stocks pass](docs/screenshots/screener.png)
+
+**Simulator.** A Monte Carlo of your monthly DCA (P10 / P50 / P90) and a backtest of the model portfolio on real prices
+against IHSG. In this app's number format "M" means *miliar* (billion rupiah).
+
+![Simulator: 20-year fan chart and 10-year backtest against IHSG](docs/screenshots/simulator.png)
+
+**Market.** IHSG, advancers and decliners, and a heatmap of the Shariah universe plus your watchlist.
+
+![Market heatmap of the Shariah universe](docs/screenshots/market.png)
+
+**Guide / Panduan.** Step-by-step help for each screen, switchable between English and Bahasa Indonesia.
+
+![The Guide in Bahasa Indonesia](docs/screenshots/guide-id.png)
 
 ## Quick start
 
