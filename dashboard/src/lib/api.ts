@@ -119,3 +119,9 @@ export type Simulation = {
   contributed: number[]; prob_below_contributed: number; sample_months: number;
   assumptions: { start: number; monthly: number; years: number; div_yield: number; inflation: number; sims: number };
 };
+export type ScoreHorizon = { price: number; return_pct: number; ihsg_pct: number; excess_pct: number; right: boolean | null; toward_fair: boolean | null } | null;
+export type Scorecard = {
+  reports: { id: number; ticker: string; mode: string; verdict: string; date: string; price_at: number | null;
+    fair_low: number | null; fair_high: number | null; horizons: Record<"3m" | "6m" | "12m", ScoreHorizon> }[];
+  summary: Record<"3m" | "6m" | "12m", { scored: number; right: number; pending: number; fair_scored: number; toward_fair: number }>;
+};

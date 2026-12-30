@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from . import (agent, broker, corporate_actions, data, dca, des_sync, engine, envfile, health, plan, proposals, reserve, scheduler, shariah,
-               simulate, telegram_bot, valuation)
+               research_score, simulate, telegram_bot, valuation)
 from .config import get_settings
 from .db import (Alert, EquitySnapshot, JournalEntry, Order, Research, Signal, WatchItem, engine as db_engine,
                  get_session, journal, set_setting)
@@ -267,6 +267,11 @@ def research_list(ticker: str | None = None, s: Session = Depends(get_session)):
              "fair_low": r.fair_low, "fair_high": r.fair_high, "buy_below": r.buy_below, "price_at": r.price_at,
              "triggers": [t for t in r.triggers.split(",") if t], "confidence": r.confidence, "thesis": r.thesis}
             for r in rows]
+
+
+@app.get("/api/research/scorecard")
+def research_scorecard():
+    return research_score.scorecard()
 
 
 @app.get("/api/research/{rid}")

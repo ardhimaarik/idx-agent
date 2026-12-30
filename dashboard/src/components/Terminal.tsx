@@ -15,7 +15,7 @@ import { CandleChart, EquityChart } from "./Charts";
 import { Badge, Btn, Panel, Stat } from "./ui";
 import { JournalView, PlanView, ProposalsView } from "./PlanViews";
 import { SettingsView } from "./SettingsView";
-import { ResearchHistory, SimulatorView, ValuationPanel } from "./ValueViews";
+import { ResearchHistory, ResearchScorecard, SimulatorView, ValuationPanel } from "./ValueViews";
 
 type View = "plan" | "proposals" | "journal" | "overview" | "signals" | "stock" | "research" | "market" | "orders" | "settings" | "simulator";
 
@@ -470,6 +470,7 @@ function ResearchView({ status, run, busy }: { status: Status | null; run: RunFn
       <Panel title={open ? `${open.ticker} · ${open.mode === "neutral" ? "neutral" : open.kind} · ${open.model}` : "Report"}>
         {open ? <div className="prose-research text-sm"><ReactMarkdown>{open.content}</ReactMarkdown></div> : <p className="text-sm text-muted">Select or run a report.</p>}
       </Panel>
+      <div className="lg:col-span-2"><ResearchScorecard tick={items.length} /></div>
     </div>
   );
 }

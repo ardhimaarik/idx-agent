@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, compact, num, pct, rp, when, type ResearchItem, type Simulation, type Valuation } from "@/lib/api";
+import { api, compact, num, pct, rp, when, type ResearchItem, type Scorecard, type Simulation, type Valuation } from "@/lib/api";
 import { Badge, Btn, Panel } from "./ui";
 
 export const ZONE_CLS: Record<string, string> = {
@@ -68,6 +68,54 @@ export function ResearchHistory({ ticker, tick, price }: { ticker: string; tick:
           </tbody>
         </table>
       </div>
+    </Panel>
+  );
+}
+
+const H = ["3m", "6m", "12m"] as const;
+
+export function ResearchScorecard({ tick }: { tick: number }) {
+  const [sc, setSc] = useState<Scorecard | null>(null);
+  useEffect(() => { api<Scorecard>("/research/scorecard").then(setSc).catch(() => setSc(null)); }, [tick]);
+  if (!sc) return null;
+  const share = (a: number, b: number) => (b ? `${a}/${b} (${num((a / b) * 100, 0)}%)` : "–");
+  return (
+    <Panel title="Research scorecard · how reports held up">
+      <div className="mb-3 grid grid-cols-3 gap-3 text-sm">
+        {H.map((h) => {
+          const s = sc.summary[h];
+          return (
+            <div key={h} className="rounded-md border border-border px-3 py-2">
+              <div className="text-xs uppercase tracking-wider text-muted">After {h}</div>
+              <div className="num">Verdict right {share(s.right, s.scored)}</div>
+              <div className="num text-muted">Toward fair value {share(s.toward_fair, s.fair_scored)}</div>
+              {s.pending > 0 && <div className="text-xs text-muted">{s.pending} not old enough yet</div>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs uppercase tracking-wider text-muted">
+            <tr>{["Date", "Ticker", "Verdict", "Price then", ...H.map((h) => `${h} vs IHSG`)].map((x) => <th key={x} className="pb-2 pr-4 font-medium">{x}</th>)}</tr>
+          </thead>
+          <tbody className="num">
+            {sc.reports.map((r) => (
+              <tr key={r.id} className="border-t border-border">
+                <td className="py-1.5 pr-4">{r.date}</td>
+                <td className="pr-4 font-sans font-semibold">{r.ticker}</td>
+                <td className="pr-4 font-sans">{r.verdict || "–"}</td>
+                <td className="pr-4">{num(r.price_at)}</td>
+                {H.map((h) => {
+                  const x = r.horizons[h];
+                  return <td key={h} className="pr-4">{x ? <span className={x.right === true ? "text-up" : x.right === false ? "text-down" : ""}>{pct(x.excess_pct, 1)}</span> : <span className="text-muted">pending</span>}</td>;
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-2 text-xs text-muted">BUY is right if it beat IHSG, SELL/AVOID if it lagged; HOLD isn't scored. Price returns only (no dividends).</p>
     </Panel>
   );
 }
