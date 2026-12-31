@@ -38,8 +38,19 @@ def test_monitors_what_passed_and_the_plan_but_not_failing_stocks(world):
 
 def test_old_and_repeated_headlines_are_dropped(world):
     h = nb.headlines({"TLKM": "Communication Services", "ADRO": "Energy"}, now_wib())
-    text = json.dumps(h)
-    assert "lama" not in text and text.count('"sama"') == 1 and "TLKM baru" in text and "Energi" in h["sektor"]
+    assert "lama (" not in h
+    assert h.count("sama (Kontan") == 1
+    assert "TLKM: TLKM baru (Kontan" in h and "Energi: " in h and "[dunia]" in h
+    assert "sama (" not in h.split("[sektor]")[0]  # a general headline is not news about the company
+
+
+def test_only_titles_that_name_the_company_count_and_tips_are_dropped(monkeypatch):
+    assert nb.is_about("TLKM", "Perusahaan Perseroan (Persero) PT Telekomunikasi Indonesia Tbk", "Telkom lepas Mediacast")
+    assert nb.is_about("MIKA", "PT Mitra Keluarga Karyasehat Tbk", "Saham Mitra Keluarga naik")
+    assert not nb.is_about("MIKA", "PT Mitra Keluarga Karyasehat Tbk", "Limbah Mika jadi media tanam")
+    assert not nb.is_about("AADI", "PT Adaro Andalan Indonesia Tbk", "Rupiah tertekan")
+    monkeypatch.setattr(data, "news", lambda q, limit: [item("Rekomendasi saham TLKM", 1), item("TLKM bagi dividen", 1)])
+    assert [t for t, _ in nb.recent("TLKM", now_wib() - timedelta(hours=5))] == ["TLKM bagi dividen"]
 
 
 def test_numbers_and_next_day_are_computed_without_ai(world, monkeypatch):
@@ -51,7 +62,7 @@ def test_numbers_and_next_day_are_computed_without_ai(world, monkeypatch):
 
 
 def test_every_stock_is_listed_under_its_sector_with_or_without_news(world, monkeypatch):
-    report = ("🌍 DUNIA\n- The Fed (Kontan, 1/1)\n\n🏭 PER SEKTOR\n- Energi: tarif baru: 0,5% (Ajaib, 1/1)\n\n🏢 PER SAHAM\n"
+    report = ("Kamis, 31/12\n\n🌍 DUNIA\n- The Fed (Kontan, 1/1)\n\n🏭 PER SEKTOR\n- Energi: tarif baru: 0,5% (Ajaib, 1/1)\n\n🏢 PER SAHAM\n"
               "- TLKM: melepas Mediacast (Kontan, 1/1)\n\n👀 PERLU DIPANTAU BERIKUTNYA\n- Rapat BI (Kontan, 1/1)")
     monkeypatch.setattr(agent, "enabled", lambda: True)
     with session() as s:
@@ -61,10 +72,10 @@ def test_every_stock_is_listed_under_its_sector_with_or_without_news(world, monk
         s.refresh(row)
     monkeypatch.setattr(agent, "news", lambda *a: row)
     text = nb.run()
-    assert "🏭 ENERGI (rata-rata -2,0%)\ntarif baru: 0,5% (Ajaib, 1/1)\n- ADRO" in text
-    assert "- TLKM ★ 103 (+3,0%, +3,0%), murah\n   📰 melepas Mediacast (Kontan, 1/1)" in text
+    assert "🏭 ENERGI (rata-rata -2,0%)\nTarif baru: 0,5% (Ajaib, 1/1)\n- ADRO" in text
+    assert "- TLKM ★ 103 (+3,0%, +3,0%), murah\n   📰 Melepas Mediacast (Kontan, 1/1)" in text
     assert all(f"- {t}" in text for t in nb.stocks()) and "tidak diperdagangkan" in text
-    assert text.index("DUNIA") < text.index("SAHAM ANDA") < text.index("PERLU DIPANTAU") < text.index("RENCANA BERIKUTNYA")
+    assert "Kamis, 31/12" not in text and text.index("DUNIA") < text.index("SAHAM ANDA") < text.index("PERLU DIPANTAU") < text.index("RENCANA BERIKUTNYA")
     with session() as s:
         assert s.get(Research, row.id).content == text
 
@@ -87,18 +98,18 @@ def test_an_ai_failure_still_sends_the_numbers(world, monkeypatch):
     assert "no credits" in text and "IHSG 5.000 (-1,00%)" in text and "RENCANA BERIKUTNYA" in text
 
 
-def test_the_news_agent_only_gets_web_search_and_keeps_only_the_report(monkeypatch):
+def test_the_news_agent_has_no_tools_uses_the_small_model_and_keeps_only_the_report(monkeypatch):
     seen = {}
 
     def runner(**kw):
         seen.update(kw)
-        blocks = [NS(type="text", text=t) for t in ("Saya cari dulu.\n<laporan>🌍 DUNIA\n- The Fed ", "menahan bunga (Kontan, 30/12)", "</laporan> selesai")]
+        blocks = [NS(type="text", text=t) for t in ("Ini.\n<laporan>🌍 DUNIA\n- The Fed menahan bunga (Kontan, 30/12)\n</laporan> selesai",)]
         return NS(until_done=lambda: NS(stop_reason="end_turn", content=blocks, model="m"))
     llm = agent.LLM("openrouter", NS(beta=NS(messages=NS(tool_runner=runner))), "anthropic/x", True)
     monkeypatch.setattr(agent, "_llm", lambda: llm)
     row = agent.news("SYS", "{}")
     assert row.content == "🌍 DUNIA\n- The Fed menahan bunga (Kontan, 30/12)" and row.kind == "news"
-    assert seen["tools"] == [agent.WEB_SEARCH] and seen["system"] == "SYS"
+    assert seen["tools"] == [] and seen["system"] == "SYS" and seen["model"] == "anthropic/claude-haiku-5.5"
 
 
 def test_long_messages_split_between_lines_and_arrive_in_order(monkeypatch):

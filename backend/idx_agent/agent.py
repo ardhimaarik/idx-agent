@@ -241,6 +241,7 @@ WEB_SEARCH = {"type": "web_search_20260209", "name": "web_search", "max_uses": 5
               "user_location": {"type": "approximate", "country": "ID", "timezone": "Asia/Jakarta"}}
 TOOLS = [get_technicals, get_fundamentals, get_news, get_portfolio, propose_trade, WEB_SEARCH]
 TOOLS_SHARIAH = [get_technicals, get_fundamentals, get_news, get_portfolio, get_plan, propose_order, WEB_SEARCH]
+NEWS_MODEL = {"anthropic": "claude-haiku-5-5", "openrouter": "anthropic/claude-haiku-5.5"}
 TRADE_TOOLS = (propose_trade, propose_order)
 
 
@@ -364,13 +365,13 @@ def _quota_ok() -> bool:
 
 def run(prompt: str, *, ticker: str = "GENERAL", kind: str = "deep", allow_trades: bool = True,
         mode: str = "plan", system_prompt: str = "") -> Research:
-    """Run the analyst on a prompt; stores and returns the report. system_prompt: a task that only gets web search."""
+    """Run the analyst on a prompt; stores and returns the report. system_prompt: a task without tools, on the small model."""
     cfg = get_settings()
     if kind == "deep" and not _quota_ok():
         raise AgentUnavailable(f"Daily research limit reached ({cfg.agent_daily_research_limit}). "
                                "Raise AGENT_DAILY_RESEARCH_LIMIT to allow more.")
     if system_prompt:
-        base, system = [WEB_SEARCH], system_prompt
+        base, system = [], system_prompt
     elif mode == "neutral":
         base, system, allow_trades = TOOLS, SYSTEM_NEUTRAL, False
     else:
@@ -379,7 +380,9 @@ def run(prompt: str, *, ticker: str = "GENERAL", kind: str = "deep", allow_trade
         system += "\nThe user now also allows stocks outside the DES. Ignore the DES-only rule and the DES exit above, but state each stock's Shariah status."
     tools = base if allow_trades else [t for t in base if t not in TRADE_TOOLS]
     llm = _llm()
-    kw = llm.request_kwargs(cfg.claude_effort, cfg.agent_web_search)
+    if system_prompt and llm.claude:  # summarising headlines every day does not need the research model
+        llm.model = NEWS_MODEL.get(llm.provider, llm.model)
+    kw = llm.request_kwargs("low" if system_prompt else cfg.claude_effort, cfg.agent_web_search)
     if not kw.pop("_web_search"):
         tools = [t for t in tools if t is not WEB_SEARCH]
     who = {"anthropic": "Anthropic", "openrouter": "OpenRouter", "gateway": "LLM gateway"}[llm.provider]
@@ -412,8 +415,7 @@ def run(prompt: str, *, ticker: str = "GENERAL", kind: str = "deep", allow_trade
     if final.stop_reason == "refusal":
         text = "The model declined this request."
     else:
-        # with web search, citations split one sentence over several blocks
-        text = ("" if system_prompt else "\n").join(b.text for b in final.content if b.type == "text").strip()
+        text = "\n".join(b.text for b in final.content if b.type == "text").strip()
         if final.stop_reason == "max_tokens":
             text += "\n\n_(truncated)_"
     text, fields = parse_summary(text)
@@ -459,7 +461,7 @@ def market_brief() -> Research:
 
 
 def news(system_prompt: str, material: str) -> Research:
-    """The evening news summary (news_brief.py): web search only, no portfolio and no trade tools."""
+    """The evening news summary (news_brief.py): headlines in, summary out. No tools."""
     row = run(material, ticker="MARKET", kind="news", system_prompt=system_prompt)
     m = re.search(r"<laporan>(.*?)(</laporan>|$)", row.content, re.S)
     if not m or not m.group(1).strip():
