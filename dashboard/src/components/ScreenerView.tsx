@@ -34,15 +34,15 @@ export function ScreenerView({ openStock }: { openStock: (t: string) => void }) 
   const rows = r ? (showAll ? r.rows : r.rows.filter((x) => x.fails.length === 0)) : [];
   return (
     <div className="space-y-4">
-    <Panel title="Shariah long-term screener" right={
+    <Panel title="Long-term screener" right={
       <div className="flex items-center gap-3">
         {r && <span className="text-xs text-muted">Last run {when(r.ran_at)}</span>}
         <Btn variant="primary" busy={res?.running} onClick={start}>{res?.running ? "Screening…" : "Run screen"}</Btn>
       </div>
     }>
       <p className="mb-3 text-xs text-muted">
-        Every DES stock → liquid (≥ Rp5 bn/day traded) → market cap ≥ Rp5 T, ROE ≥ 10% (4-year average and latest combined), a fair value, and for non-banks free cash flow
-        positive in 3 of 4 years and net debt/EBITDA ≤ 3×. The passing stocks are scored and the best become the plan. Runs automatically the first Monday of June and
+        Every stock → liquid (≥ Rp5 bn/day traded) → market cap ≥ Rp5 T, ROE ≥ 10% (4-year average and latest combined), a fair value, and for non-banks free cash flow
+        positive in 3 of 4 years and net debt/EBITDA ≤ 3×. The passing stocks are scored and the best become the plan. Non-Shariah stocks are only shown and used if you allow them in the introduction. Runs automatically the first Monday of June and
         December (after the DES update); a full run takes a few minutes. Nothing is bought until the monthly DCA proposes it. &quot;Watch&quot; starts the 90-day wait for a stock you want outside the plan.
       </p>
       {msg && <p className="mb-3 text-sm text-accent">{msg}</p>}
@@ -65,7 +65,7 @@ export function ScreenerView({ openStock }: { openStock: (t: string) => void }) 
             </div>
           )}
           <div className="mb-3 flex items-center gap-4 text-sm">
-            <span><b className="num">{r.passed}</b> pass of <span className="num">{r.liquid}</span> liquid · <span className="num">{r.des_count}</span> on the DES</span>
+            <span><b className="num">{r.passed}</b> pass of <span className="num">{r.liquid}</span> liquid · {r.pool === "any" ? "Shariah and non-Shariah" : <><span className="num">{r.des_count}</span> on the DES</>}</span>
             <label className="flex items-center gap-1 text-xs text-muted">
               <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> show stocks that failed
             </label>

@@ -25,4 +25,8 @@ files from scratch, download those with `yfinance`; the results will differ a li
 | `roe_avg` ... `yield` | points per criterion, 0-100 (scales: `SCALES` in `backend/idx_agent/picker.py`) |
 | `return_3m`, `ihsg_3m`, ... | return over the next 3, 6 and 12 months; empty when that period had not ended |
 
+**test_c_monthly_all_stocks.csv** (5,716 rows): test B for every stock. Same columns, plus `shariah` (on the DES);
+`financial` replaces `bank` and includes insurers and lenders. `margin` and `stable` are empty when Yahoo has no revenue.
+`analyse_all_stocks.py` recomputes the "All stocks" tables.
+
 Limits (overlapping months, today's stock list used for the past, few stocks per signal) are in RESEARCH.md section 6.

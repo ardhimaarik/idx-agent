@@ -128,7 +128,8 @@ def screen_last():
     result = screener.last()
     return {"running": screener._running.locked(), "result": result,
             "funnel": screener.funnel(result["rows"]) if result else None,
-            "plan": shariah.plan(), "scoring": picker.config(), "defaults": picker.DEFAULTS,
+            "plan": shariah.plan(), "scoring": picker.config(), "scorings": {p: picker.config(p) for p in picker.SETTINGS},
+            "scoring_pool": picker.pool(),
             "pillars": picker.PILLARS, "investor": picker.investor(),
             "max_commodity": picker.max_commodity(picker.investor()),
             "missing_pool": screener.missing_pool()}
@@ -148,22 +149,24 @@ class ScoringIn(BaseModel):
 
 
 @app.put("/api/scoring")
-def scoring_save(body: ScoringIn):
-    """Save the weights and rank the last screen again. The plan is chosen from scratch with the new settings."""
-    old = picker.config()
+def scoring_save(body: ScoringIn, pool: Literal["des", "any"]):
+    """Save one set of weights. If it is the set in use, the plan is chosen from scratch with it."""
+    old = picker.config(pool)
     try:
-        picker.save_config(body.model_dump())
-        screener.rescore(fresh=True)
+        picker.save_config(body.model_dump(), pool)
+        if pool == picker.pool():
+            screener.rescore(fresh=True)
     except ValueError as e:
-        picker.save_config(old)
+        picker.save_config(old, pool)
         raise HTTPException(400, str(e)) from e
     return screen_last()
 
 
 @app.delete("/api/scoring")
-def scoring_reset():
-    picker.save_config(None)
-    screener.rescore(fresh=True)
+def scoring_reset(pool: Literal["des", "any"]):
+    picker.save_config(None, pool)
+    if pool == picker.pool():
+        screener.rescore(fresh=True)
     return screen_last()
 
 

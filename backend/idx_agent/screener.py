@@ -1,6 +1,9 @@
-"""Long-term Shariah screener: which DES stocks are good enough for the plan?
+"""Long-term screener: which stocks are good enough for the plan?
 
-Stage 1 (fast, one batch download): every DES stock with ≥ MIN_VALUE60 average daily traded value.
+Every IDX stock is screened and saved; the plan and every page see only DES stocks unless the user answered that
+non-Shariah is fine (_view). So changing that answer needs no new download.
+
+Stage 1 (fast, one batch download): every stock with ≥ MIN_VALUE60 average daily traded value.
 Stage 2 (slow, ~3 s per stock): fundamentals + the valuation model, then these filters:
   - market cap ≥ MIN_MCAP;  ROE ≥ MIN_ROE (4-year average and latest, combined);  a fair value;
   - non-banks: free cash flow positive in ≥ 3 of the last 4 years; net debt/EBITDA ≤ MAX_ND_EBITDA
@@ -95,14 +98,13 @@ def run(fresh: bool = False) -> dict:
     try:
         codes = [c for c in des_codes() if c not in shariah.BLOCKLIST]
         des, pool = set(codes), "des"
-        if shariah.any_allowed():
-            try:
-                listed = data.listed()
-                if len(listed) < MIN_LISTED:
-                    raise ValueError(f"only {len(listed)} stocks listed")
-                codes, pool = sorted(des | set(listed)), "any"
-            except Exception as e:  # noqa: BLE001 - any Yahoo failure: a Shariah-only screen is better than none
-                add_alert(f"Could not get the list of non-Shariah stocks from Yahoo ({e}): screened the DES only.", "warn")
+        try:
+            listed = data.listed()
+            if len(listed) < MIN_LISTED:
+                raise ValueError(f"only {len(listed)} stocks listed")
+            codes, pool = sorted(des | set(listed)), "any"
+        except Exception as e:  # noqa: BLE001 - any Yahoo failure: a Shariah-only screen is better than none
+            add_alert(f"Could not get the list of non-Shariah stocks from Yahoo ({e}): screened the DES only.", "warn")
         hist = data.history_many(codes, period="3mo")
         value60 = {t: float((df["close"] * df["volume"]).tail(60).mean()) for t, df in hist.items()}
         liquid = sorted((t for t, v in value60.items() if v >= MIN_VALUE60), key=lambda t: -value60[t])
@@ -142,12 +144,17 @@ def run(fresh: bool = False) -> dict:
         _running.release()
 
 
-def _finish(out: dict, fresh: bool = False) -> dict:
+def _view(full: dict) -> dict:
+    """The part of a screen the user allows. Same row objects, so scoring the view scores the saved rows."""
+    rows = full["rows"] if shariah.any_allowed() else [r for r in full["rows"] if r.get("des", True)]
+    return full | {"rows": rows, "pool": full.get("pool", "des") if shariah.any_allowed() else "des",
+                   "liquid": len(rows), "passed": sum(not r["fails"] for r in rows)}
+
+
+def _finish(full: dict, fresh: bool = False) -> dict:
     """Score, rank, rebuild the plan, save, and update which stocks may be bought."""
     from . import bibit, exits  # local import: both import screener
-    if out.get("pool") == "any" and not shariah.any_allowed():  # the answer changed back: no new download needed
-        out["rows"] = [r for r in out["rows"] if r["des"]]
-        out |= {"pool": "des", "liquid": len(out["rows"]), "passed": sum(not r["fails"] for r in out["rows"])}
+    out = _view(full)
     owned = {t for t, sh in bibit.shares_held(bibit.transactions()).items() if sh > 0.5}
     picker.score_rows(out["rows"], owned, picker.config())
     answers, monthly = picker.investor(), get_settings().monthly_contribution
@@ -162,7 +169,8 @@ def _finish(out: dict, fresh: bool = False) -> dict:
     for r in out["rows"]:
         r["status"] = "plan" if r["ticker"] in shariah.targets() else "watchlist" if r["ticker"] in watched else ""
     RESULT.parent.mkdir(exist_ok=True)
-    RESULT.write_text(json.dumps(out))
+    full["rows"] = out["rows"] + [r for r in full["rows"] if r not in out["rows"]]  # best first; the hidden ones last
+    RESULT.write_text(json.dumps(full))
     exits.sync()
     return out
 
@@ -172,17 +180,17 @@ def rescore(fresh: bool = False) -> None:
     if not _running.acquire(blocking=False):
         return  # a running screen reads the new settings when it finishes
     try:
-        out = last()
-        if out:
-            _finish(out, fresh)
+        full = _saved()
+        if full:
+            _finish(full, fresh)
     finally:
         _running.release()
 
 
 def missing_pool() -> bool:
     """The user allows non-Shariah stocks, but the last screen didn't look at them."""
-    out = last()
-    return bool(out) and shariah.any_allowed() and out.get("pool") != "any"
+    full = _saved()
+    return bool(full) and shariah.any_allowed() and full.get("pool") != "any"
 
 
 def run_background(fresh: bool = False) -> bool:
@@ -192,16 +200,22 @@ def run_background(fresh: bool = False) -> bool:
     return True
 
 
-def last() -> dict | None:
-    """The latest result; None if there is none, or it predates the current criteria (then a new screen is needed)."""
+def _saved() -> dict | None:
+    """The latest screen of every stock; None if there is none, or it predates the current criteria (then a new screen is needed)."""
     out = json.loads(RESULT.read_text()) if RESULT.exists() else {}
     return out if out.get("criteria") == list(picker.SCALES) else None
 
 
+def last() -> dict | None:
+    """The latest result, without the stocks the user doesn't allow."""
+    full = _saved()
+    return _view(full) if full else None
+
+
 def summary(out: dict, top: int = 5) -> str:
     passed = [r for r in out["rows"] if not r["fails"]]
-    lines = [f"🔍 Shariah screen: {out['passed']} of {out['liquid']} liquid DES stocks pass "
-             f"({out['des_count']} on the DES)."]
+    kind = "liquid stocks (non-Shariah included)" if out["pool"] == "any" else "liquid DES stocks"
+    lines = [f"🔍 Screen: {out['passed']} of {out['liquid']} {kind} pass."]
     p = shariah.plan()
     lines.append(f"Plan ({len(p.get('stocks', []))} stocks, score out of 100): "
                  + ", ".join(f"{x['ticker']} {x['final']:.0f}" for x in p.get("stocks", [])))

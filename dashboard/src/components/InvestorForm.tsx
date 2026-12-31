@@ -106,8 +106,8 @@ export function InvestorForm({ lang, onSaved, onBack, onSkip }: { lang: Lang; on
       {radios("shariah", t("Should the stocks be Shariah-compliant?", "Apakah sahamnya harus syariah?"),
         [["des", t("Yes, on OJK's official list (DES)", "Ya, sesuai daftar resmi OJK (DES)")], ["strict", t("Yes, and stricter: debt at most 30% of market value", "Ya, dan lebih ketat: utang maksimal 30% dari nilai pasar")],
           ["any", t("No, non-Shariah is fine", "Tidak, nonsyariah tidak masalah")]],
-        d.shariah === "any" ? t("Stocks outside the DES are screened too, including conventional banks and tobacco. This needs a new screen of a few minutes. If you later choose Shariah again, the app proposes selling the non-Shariah stocks in the paper account.",
-          "Saham di luar DES ikut disaring, termasuk bank konvensional dan rokok. Ini butuh penyaringan baru selama beberapa menit. Kalau nanti Anda memilih syariah lagi, aplikasi akan mengusulkan menjual saham nonsyariah di akun paper.")
+        d.shariah === "any" ? t("Stocks outside the DES are screened too, including conventional banks and tobacco. If you later choose Shariah again, the app proposes selling the non-Shariah stocks in the paper account.",
+          "Saham di luar DES ikut disaring, termasuk bank konvensional dan rokok. Kalau nanti Anda memilih syariah lagi, aplikasi akan mengusulkan menjual saham nonsyariah di akun paper.")
         : d.shariah === "strict" ?         t("On the DES, plus the debt limit used by the AAOIFI standard. It is an estimate, not a fatwa: the data doesn't separate Shariah financing from interest-bearing loans, and says nothing about non-halal income. Banks are judged by the DES only.",
           "Harus ada di DES, ditambah batas utang seperti di standar AAOIFI. Ini perkiraan, bukan fatwa: datanya tidak memisahkan pembiayaan syariah dari utang berbunga, dan tidak memuat pendapatan nonhalal. Bank hanya dinilai dari DES.") : undefined)}
       <fieldset>

@@ -27,7 +27,7 @@ def signals() -> dict:
     from . import bibit, exits, picker, plan, screener, shariah, valuation
     screen = screener.last()
     if not screen:
-        return {"source": None, "rows": []}
+        return {"source": None, "pool": picker.pool(), "rows": []}
     rows = {r["ticker"]: r for r in screen["rows"]}
     picked = {s["ticker"]: s["target_pct"] for s in shariah.plan().get("stocks", [])}
     total = sum(picked.values()) or 1
@@ -52,4 +52,4 @@ def signals() -> dict:
                     "des": r.get("des", True),
                     "signal": signal(status=status, zone=zone, gap_pp=target - weight, score=r.get("score") or 0, strong=strong)})
     out.sort(key=lambda x: (ORDER.index(x["signal"]), -x["gap_pp"], -(x["final"] or 0)))
-    return {"source": "paper" if real["empty"] else "bibit", "rows": out}
+    return {"source": "paper" if real["empty"] else "bibit", "pool": picker.pool(), "rows": out}

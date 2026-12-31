@@ -22,7 +22,7 @@ def names(plan):
     return [p["ticker"] for p in plan]
 
 
-CFG = picker.DEFAULTS
+CFG = picker.DEFAULTS["des"]
 FIN = {"revenue": {2024: 100.0, 2025: 100.0}, "ebit": {2024: 25.0, 2025: 25.0}, "net_income": {2024: 10.0, 2025: 10.0},
        "op_cash": {2024: 11.0, 2025: 11.0}, "interest": {2025: -1.0}, "cur_assets": {2025: 20.0}, "cur_debts": {2025: 10.0}}
 

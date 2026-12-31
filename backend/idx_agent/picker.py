@@ -37,7 +37,7 @@ SCALES = {
     "fair": (0.0, -50.0),     # price vs fair value, %
     "yield": (0.0, 8.0),      # dividend yield, %
 }
-DEFAULTS = {
+SHARIAH = {
     "weights": {"roe_avg": 9, "margin": 6, "roe_now": 4, "stable": 3, "growth": 3,  # moat 25
                 "debt": 8, "cash": 8, "cover": 5, "liquid": 4,                       # health 25
                 "fair": 25, "yield": 25},                                            # valuation 50
@@ -46,7 +46,11 @@ DEFAULTS = {
     "weak": 45,       # below this a stock can't be in the plan
     "gap": 15,        # an outsider must score this much more to replace a plan stock
 }
-SETTING = "scoring"
+ALL_STOCKS = SHARIAH | {"weights": {"roe_avg": 5, "margin": 4, "roe_now": 2, "stable": 2, "growth": 2,  # moat 15
+                                    "debt": 5, "cash": 5, "cover": 3, "liquid": 2,                       # health 15
+                                    "fair": 35, "yield": 35}}                                            # valuation 70
+DEFAULTS = {"des": SHARIAH, "any": ALL_STOCKS}
+SETTINGS = {"des": "scoring", "any": "scoring_any"}  # one set of weights for Shariah stocks only, one for all stocks
 INVESTOR = "investor"  # answers to the "About you" form of the introduction
 PLAN_SIZE = 12
 MAX_PER_SECTOR = 2
@@ -61,15 +65,22 @@ COMMODITY_SECTORS = {"Energy", "Basic Materials"}
 NOT_COMMODITY = {"Building Materials", "Specialty Chemicals"}
 
 
-def config() -> dict:
+def pool() -> str:
+    """Which set of weights is in use: "any" when the user allows non-Shariah stocks."""
+    return "any" if shariah.any_allowed() else "des"
+
+
+def config(which: str | None = None) -> dict:
+    which = which or pool()
     with session() as s:
-        row = s.get(Setting, SETTING)
+        row = s.get(Setting, SETTINGS[which])
     saved = json.loads(row.value) if row else {}
-    return {**DEFAULTS, **saved}
+    return {**DEFAULTS[which], **saved}
 
 
-def save_config(new: dict | None) -> dict:
-    """Store new scoring settings; None restores the tested defaults."""
+def save_config(new: dict | None, which: str | None = None) -> dict:
+    """Store new scoring settings for one kind of plan; None restores its tested defaults."""
+    which = which or pool()
     if new is not None:
         w = new["weights"]
         if set(w) != set(SCALES) or min(w.values()) < 0 or sum(w.values()) <= 0:
@@ -81,14 +92,14 @@ def save_config(new: dict | None) -> dict:
         if not 0 < new["gap"] <= 100:
             raise ValueError("The replacement gap must be 1-100 points")
     with session() as s:
-        row = s.get(Setting, SETTING)
+        row = s.get(Setting, SETTINGS[which])
         if row:
             s.delete(row)
             s.flush()
         if new is not None:
-            s.add(Setting(key=SETTING, value=json.dumps({k: new[k] for k in DEFAULTS})))
+            s.add(Setting(key=SETTINGS[which], value=json.dumps({k: new[k] for k in DEFAULTS[which]})))
         s.commit()
-    return config()
+    return config(which)
 
 
 def _latest(d: dict) -> float | None:

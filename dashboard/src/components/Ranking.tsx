@@ -2,7 +2,7 @@
 
 import { CircleHelp, ExternalLink } from "lucide-react";
 import { useState } from "react";
-import { api, num, type Actions, type ActionSignal, type Criterion, type Pillar, type Screen, type Scoring, type Skip } from "@/lib/api";
+import { api, num, type Actions, type ActionSignal, type Criterion, type Pillar, type Pool, type Screen, type Scoring, type Skip } from "@/lib/api";
 import { useLang, type Lang } from "./lang";
 import { Badge, Btn, Panel } from "./ui";
 import { ZONE_CLS } from "./ValueViews";
@@ -82,7 +82,9 @@ export function ActionTable({ actions, lang }: { actions: Actions; lang: Lang })
             </tr>))}</tbody>
         </table>
       </div>
-      <p className="mt-3 max-w-prose text-xs text-muted">{t(
+      <p className="mt-3 max-w-prose text-xs text-muted">{actions.pool === "any" ? t(
+        "Signals apply your own rules; they are not financial advice. In our 2024–2026 test of all stocks, 5–11% of buy signals fell more than 20% within 6 months, against 34% of stocks that failed the filter. For non-Shariah stocks alone, the typical buy signal still lost a little money. There were too few cases to test the sell signal. The app never trades your Bibit account.",
+        "Sinyal menerapkan aturan Anda sendiri; bukan nasihat keuangan. Di uji kami untuk semua saham 2024–2026, 5–11% sinyal beli turun lebih dari 20% dalam 6 bulan, dibanding 34% untuk saham yang gagal filter. Khusus saham nonsyariah, sinyal beli umumnya masih sedikit rugi. Kasus untuk menguji sinyal jual terlalu sedikit. Aplikasi tidak pernah bertransaksi di akun Bibit Anda.") : t(
         "Signals apply your own rules; they are not financial advice. In our 2024–2026 test, 3–14% of buy signals fell more than 20% within 6 months, against 33% of stocks that failed the filter. A higher average return is not proven, and there were too few cases to test the sell signal. The app never trades your Bibit account.",
         "Sinyal menerapkan aturan Anda sendiri; bukan nasihat keuangan. Di uji kami untuk 2024–2026, 3–14% sinyal beli turun lebih dari 20% dalam 6 bulan, dibanding 33% untuk saham yang gagal filter. Rata-rata hasil yang lebih tinggi belum terbukti, dan kasus untuk menguji sinyal jual terlalu sedikit. Aplikasi tidak pernah bertransaksi di akun Bibit Anda.")}</p>
     </div>
@@ -93,20 +95,28 @@ const LIMITS: [Exclude<keyof Scoring, "weights">, string][] = [
   ["own_bonus", "Points for a stock you own"], ["strong", "Strong buy from score"], ["weak", "Too weak for the plan below"], ["gap", "Points more needed to replace a plan stock"],
 ];
 
+const POOLS: [Pool, string][] = [["des", "Shariah stocks only"], ["any", "All stocks"]];
+
 const RESEARCH = "https://github.com/ardhimaarik/idx-agent/blob/main/docs/RESEARCH.md#6-how-the-scoring-weights-and-signals-were-tested-31-december-2026";
 
-function WhyWeights() {
+function WhyWeights({ pool }: { pool: Pool }) {
   const [lang] = useLang();
   const t = (en: string, id: string) => (lang === "id" ? id : en);
   return (
     <div id="why-weights" className="mb-5 max-w-prose space-y-2 rounded-md bg-panel-2 p-4 text-sm">
       <p className="font-semibold">{t("Why these weights?", "Kenapa bobotnya begini?")}</p>
       <ul className="list-disc space-y-1 pl-5">
+        {pool === "any" ? <>
+          <li><b>{t("Valuation 70%.", "Valuasi 70%.")}</b> {t("With non-Shariah stocks included, more weight on dividends and price did slightly better over 3, 6 and 12 months, in both halves of the test.", "Dengan saham nonsyariah ikut dihitung, bobot dividen dan harga yang lebih besar sedikit lebih baik untuk 3, 6, dan 12 bulan, di kedua paruh periode uji.")}</li>
+          <li><b>{t("Moat 15%, financial health 15%.", "Moat 15%, kesehatan keuangan 15%.")}</b> {t("Even less weight tested better, but these two are what keeps fragile companies out. Banks have no health score, so their moat and valuation count for more.", "Bobot yang lebih kecil lagi hasil ujinya lebih baik, tapi keduanya yang menahan perusahaan rapuh. Bank tidak punya skor kesehatan, jadi moat dan valuasinya lebih menentukan.")}</li>
+        </> : <>
         <li><b>{t("Valuation 50%.", "Valuasi 50%.")}</b> {t("Dividends and a price below fair value went together with better returns more than any other criterion we tested.", "Dividen dan harga di bawah nilai wajar paling sering diikuti hasil yang lebih baik dibanding kriteria lain yang kami uji.")}</li>
         <li><b>{t("Moat 25%, financial health 25%.", "Moat 25%, kesehatan keuangan 25%.")}</b> {t("They hardly predicted returns in our test. They are here to avoid fragile companies.", "Hampir tidak memprediksi hasil di uji kami. Keduanya dipakai untuk menghindari perusahaan yang rapuh.")}</li>
+        </>}
         <li><b>{t("10 points if you own it.", "10 poin kalau sudah punya.")}</b> {t("Switching stocks costs money. This number and the replacement gap are judgement, not test results.", "Ganti saham ada biayanya. Angka ini dan batas selisih untuk mengganti saham adalah pertimbangan, bukan hasil uji.")}</li>
       </ul>
-      <p className="text-muted">{t("Tested on 2016–2026 for prices and dividends, but only 2024–2026 for the other criteria. The differences between weightings were about as large as luck, so these are reasonable weights, not proven best ones.",
+      <p className="text-muted">{pool === "any" ? t("Tested on May 2024 to December 2026 only, with 17 non-Shariah stocks that ever passed. The advantage is about as large as luck, so these are reasonable weights, not proven best ones.",
+        "Hanya diuji untuk Mei 2024 sampai Desember 2026, dengan 17 saham nonsyariah yang pernah lolos. Keunggulannya kira-kira sebesar faktor kebetulan, jadi bobot ini masuk akal, bukan terbukti terbaik.") : t("Tested on 2016–2026 for prices and dividends, but only 2024–2026 for the other criteria. The differences between weightings were about as large as luck, so these are reasonable weights, not proven best ones.",
         "Harga dan dividen diuji untuk 2016–2026, tapi kriteria lainnya hanya 2024–2026. Selisih antar bobot kira-kira sebesar faktor kebetulan, jadi bobot ini masuk akal, bukan terbukti terbaik.")}</p>
       <a href={RESEARCH} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
         {t("Full test and data on GitHub", "Uji lengkap dan datanya di GitHub")} <ExternalLink className="h-3.5 w-3.5" /></a>
@@ -115,16 +125,20 @@ function WhyWeights() {
 }
 
 export function ScoringPanel({ screen, onSaved }: { screen: Screen; onSaved: (s: Screen) => void }) {
+  const [pool, setPool] = useState(screen.scoring_pool);
   const [cfg, setCfg] = useState(screen.scoring);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState(false);
   const total = Object.values(cfg.weights).reduce((a, b) => a + b, 0) || 1;
+  const inUse = pool === screen.scoring_pool;
+  const show = (p: Pool) => { setPool(p); setCfg(screen.scorings[p]); setMsg(null); };
   const send = async (reset: boolean) => {
     setBusy(true);
     try {
-      const s = await api<Screen>("/scoring", reset ? { method: "DELETE" } : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cfg) });
-      setCfg(s.scoring); onSaved(s); setMsg(reset ? "Tested defaults restored. The plan was chosen again." : "Saved. The plan was chosen again with these weights.");
+      const s = await api<Screen>(`/scoring?pool=${pool}`, reset ? { method: "DELETE" } : { method: "PUT", body: JSON.stringify(cfg) });
+      setCfg(s.scorings[pool]); onSaved(s);
+      setMsg((reset ? "Tested defaults restored. " : "Saved. ") + (inUse ? "The plan was chosen again." : "Not used by your current plan."));
     } catch (e) { setMsg((e as Error).message); }
     setBusy(false);
   };
@@ -137,7 +151,13 @@ export function ScoringPanel({ screen, onSaved }: { screen: Screen; onSaved: (s:
     <Panel title="Scoring weights" right={
       <button onClick={() => setWhy(!why)} aria-expanded={why} aria-controls="why-weights" aria-label="Why these weights?" title="Why these weights?"
         className="-m-1.5 rounded-md p-1.5 text-muted hover:text-text"><CircleHelp className="h-5 w-5" /></button>}>
-      {why && <WhyWeights />}
+      <div role="group" aria-label="Which weights" className="mb-4 flex flex-wrap items-center gap-2">
+        {POOLS.map(([p, label]) => (
+          <button key={p} onClick={() => show(p)} aria-pressed={p === pool}
+            className={`rounded-md border px-3 py-1.5 text-sm ${p === pool ? "border-accent bg-accent/10 font-semibold" : "border-border text-muted hover:text-text"}`}>
+            {label}{p === screen.scoring_pool && <span className="font-normal text-muted"> · in use</span>}</button>))}
+      </div>
+      {why && <WhyWeights pool={pool} />}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
         {PILLARS.map((p) => (
           <div key={p}>
@@ -151,11 +171,11 @@ export function ScoringPanel({ screen, onSaved }: { screen: Screen; onSaved: (s:
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <Btn variant="primary" busy={busy} onClick={() => send(false)}>Save and rank again</Btn>
+        <Btn variant="primary" busy={busy} onClick={() => send(false)}>{inUse ? "Save and rank again" : "Save"}</Btn>
         <Btn busy={busy} onClick={() => send(true)}>Restore tested defaults</Btn>
         {msg && <span className="text-sm text-accent">{msg}</span>}
       </div>
-      <p className="mt-3 max-w-prose text-xs text-muted">Weights are relative; they don&apos;t have to add up to 100. Saving picks the plan from scratch and changes what the monthly DCA buys,
+      <p className="mt-3 max-w-prose text-xs text-muted">Which set is used follows your Shariah answer in the introduction. Weights are relative; they don&apos;t have to add up to 100. Saving the set in use picks the plan from scratch and changes what the monthly DCA buys,
         but sells nothing. The test results in docs/RESEARCH.md only hold for the defaults. Tuning weights to the latest winners usually makes results worse.</p>
     </Panel>
   );

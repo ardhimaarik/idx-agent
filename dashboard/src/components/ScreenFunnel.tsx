@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
-import { num, when, type Pillar, type Plan, type Screen, type Skip } from "@/lib/api";
+import { num, when, type Pillar, type Screen, type Skip } from "@/lib/api";
 import type { Lang } from "./lang";
 import { SKIP } from "./Ranking";
 import { Btn } from "./ui";
@@ -12,15 +12,13 @@ const IDX_LISTED = 900; // "more than 900" companies on the exchange; only used 
 
 type Stage = { title: string; text: string; count?: string; bar?: number };
 
-/** Replays the last real screen stage by stage: from every IDX company down to the plan it produced. */
-export function ScreenFunnel({ screen, plan, lang, played, onDone }: {
-  screen: Screen; plan: Plan; lang: Lang; played: boolean; onDone: () => void;
+/** Replays the last real screen stage by stage: from every IDX company down to ranking 1. The plan comes later, after the import step. */
+export function ScreenFunnel({ screen, lang, played, onDone }: {
+  screen: Screen; lang: Lang; played: boolean; onDone: () => void;
 }) {
   const t = (en: string, id: string) => (lang === "id" ? id : en);
   const r = screen.result!, f = screen.funnel!;
-  const model = plan.holdings.filter((h) => h.in_model);
   const at = (id: string) => f.stages.find((s) => s.id === id)!;
-  const L = plan.limits;
   const W = screen.scoring.weights, total = Object.values(W).reduce((x, y) => x + y, 0);
   const share = (p: Pillar) => num(screen.pillars[p].reduce((x, k) => x + W[k], 0) / total * 100, 0);
 
@@ -56,12 +54,6 @@ export function ScreenFunnel({ screen, plan, lang, played, onDone }: {
     ...(screen.investor ? [{ title: t("Does it fit you?", "Cocok untuk Anda?"), count: num(fit), bar: fit,
       text: unfit.length ? t(`Left out because of your answers: ${reasons}. They keep their score but can't enter the plan.`, `Dilewati karena jawaban Anda: ${reasons}. Skornya tetap ada, tapi tidak bisa masuk rencana.`)
         : t("Nothing had to be left out because of your answers.", "Tidak ada yang perlu dilewati karena jawaban Anda.") }] : []),
-    { title: t("Ranking 2: together with what you own", "Ranking 2: digabung dengan saham Anda"), count: num(model.length), bar: model.length,
-      text: t(`Next, stocks you already hold get ${screen.scoring.own_bonus} points. The top 12 become the plan, with at most 2 per sector and ${screen.max_commodity} commodity ${screen.max_commodity === 1 ? "stock" : "stocks"}, so one bad industry can't sink it.`,
-        `Berikutnya, saham yang sudah Anda pegang mendapat ${screen.scoring.own_bonus} poin. 12 teratas menjadi rencana, maksimal 2 per sektor dan ${screen.max_commodity} saham komoditas, supaya satu industri yang jatuh tidak menenggelamkannya.`) },
-    { title: t("Guardrails on every order", "Pagar pengaman di setiap order"),
-      text: t(`At most ${L.max_stock_cost_pct}% in one stock and ${L.max_sector_pct}% in one sector, ${L.sell_cooldown_days} days to think before selling, and ${plan.autopilot ? "auto-approve is on, so orders in the simulation run without asking you" : "nothing happens until you approve it"}.`,
-        `Maksimal ${L.max_stock_cost_pct}% di satu saham dan ${L.max_sector_pct}% di satu sektor, ${L.sell_cooldown_days} hari berpikir sebelum menjual, dan ${plan.autopilot ? "auto-approve sedang menyala, jadi order simulasi jalan tanpa bertanya" : "tidak ada yang terjadi sebelum Anda setujui"}.`) },
   ];
 
   const count = stages.length;

@@ -133,6 +133,38 @@ def test_choosing_shariah_again_takes_them_out_at_once(client, outside):
     assert s["pool"] == "des" and s["passed"] == 16 and all(r["des"] for r in s["rows"])
 
 
+def test_changing_the_answer_needs_no_new_download(client, outside, monkeypatch):
+    screener.run()
+    assert "BBCA" not in plan() and client.get("/api/screen").json()["result"]["passed"] == 16
+    monkeypatch.setattr(data, "history_many", None)  # any download would crash now
+    for _ in range(2):
+        send(client, shariah="any")
+        assert {"BBCA", "BBRI"} <= set(plan())
+        send(client, shariah="des")
+        assert not {"BBCA", "BBRI"} & set(plan())
+
+
+def test_rows_stay_ranked_after_changing_the_answer(client, outside):
+    screener.run()
+    for answer in ("any", "des"):
+        send(client, shariah=answer)
+        finals = [r["final"] for r in client.get("/api/screen").json()["result"]["rows"]]
+        assert finals == sorted(finals, reverse=True) and len(finals) == (18 if answer == "any" else 16)
+
+
+def test_shariah_and_all_stocks_have_their_own_weights(client, outside):
+    screener.run()
+    mine = {**picker.config("any"), "own_bonus": 3}
+    before = plan()
+    s = client.put("/api/scoring?pool=any", json=mine).json()  # not in use: saved, the plan stays
+    assert s["scoring_pool"] == "des" and s["scoring"]["own_bonus"] == 10 and s["scorings"]["any"]["own_bonus"] == 3 and plan() == before
+    send(client, shariah="any")
+    s = client.get("/api/screen").json()
+    assert s["scoring_pool"] == "any" and s["scoring"]["own_bonus"] == 3
+    s = client.delete("/api/scoring?pool=any").json()
+    assert s["scoring"] == picker.DEFAULTS["any"] and s["scorings"]["des"] == picker.DEFAULTS["des"]
+
+
 def test_an_order_for_a_bank_is_blocked_unless_allowed(client, outside):
     ctx = guards.GuardContext(guards.OrderIntent("BUY", "BBCA", 1, 1000.0, "core"), broker.portfolio())
     assert "excluded" in guards.shariah_whitelist(ctx)

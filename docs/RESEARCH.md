@@ -288,7 +288,44 @@ All can be changed on the Screener page, under "Scoring weights". These results 
 
 The "About you" form only leaves stocks out; it never changes the scores, because these tests say nothing about weights per
 type of investor. Its limits (a quarter of the monthly amount per lot, 1.5x debt, 1 commodity stock) are judgement.
-Stocks outside the DES use the same weights, but were not part of any test here.
+
+### All stocks, including non-Shariah
+When the user allows non-Shariah stocks, the plan uses its own weights: **15 / 15 / 35+35** (moat / health / fair value +
+dividend). One set ranks all stocks together, so scores stay comparable; it is not a separate score per type of stock.
+
+Test C repeats test B with every stock: 107 more stocks outside the DES, 5,716 observations, 38-61 stocks passing per
+month. Only 17 of the non-Shariah stocks ever passed. Banks and other financial companies follow the app's rules: no
+health score, and no margin when Yahoo has no revenue. Average return of 12 picks a month, all stocks:
+
+| Moat / health / fair value + dividend | 3 m | 6 m | 12 m | 3 m, not above fair | 6 m, not above fair | 12 m, not above fair |
+|---|---|---|---|---|---|---|
+| Random picks | +1.6% | +3.5% | +9.1% | +1.9% | +3.9% | +11.8% |
+| 25 / 25 / 25+25 (Shariah default) | +1.4% | +3.3% | +12.3% | +1.5% | +4.0% | +12.9% |
+| 20 / 20 / 30+30 | +1.4% | +3.5% | +11.8% | +2.1% | +5.2% | +14.4% |
+| **15 / 15 / 35+35 (used)** | **+1.7%** | **+4.4%** | **+13.0%** | **+2.1%** | **+5.1%** | **+14.7%** |
+| 15 / 35 / 25+25 | +1.7% | +4.3% | +13.7% | +1.9% | +5.0% | +13.5% |
+| 50 / 50 / 0+0 | +3.1% | +4.5% | +3.2% | +1.7% | +2.9% | +7.2% |
+| 0 / 0 / 50+50 | +2.9% | +6.7% | +19.3% | +2.5% | +5.6% | +16.2% |
+
+- 15/15/35+35 beat 25/25/25+25 in all six columns, and in both halves of each. The gaps are small, and random picks vary by
+  about as much, so this is a reasonable choice, not a proven best one.
+- Valuation alone did best, but was not used: it would drop every check on the quality of the company.
+- For Shariah stocks only, no weighting beat 25/25/25+25 in both columns by a clear margin (15/35/25+25 came closest: +7.6%
+  and +6.5% against +6.8% and +5.5% after 6 months), so those weights stay.
+- Dividend had the strongest relation with later returns again (+0.20 / +0.25 / +0.35 after 3 / 6 / 12 months).
+
+Signals with these weights, 6 months later:
+
+| Signal | All stocks: cases (stocks) | Median | Fell more than 20% | Non-Shariah only: cases (stocks) | Median | Fell more than 20% |
+|---|---|---|---|---|---|---|
+| Strong buy, 65+ | 212 (26) | +2.6% | 5% | 69 (8) | -1.5% | 3% |
+| Buy, 45-64 | 161 (36) | +2.9% | 11% | 42 (10) | -6.1% | 7% |
+| Too weak, under 45 | 132 (29) | -2.7% | 16% | 43 (8) | -4.7% | 9% |
+| Wait, above fair value | 676 (64) | -6.8% | 26% | 147 (14) | -10.7% | 31% |
+| Stop, fails the filter | 3,407 (268) | -8.6% | 34% | 998 (90) | -11.5% | 39% |
+
+The signals avoid big losses here too, but **the typical non-Shariah buy signal lost money**, and it rests on a handful of
+stocks, mostly large banks in a weak period.
 
 ### Limits of these tests
 - Entry months overlap: 26 six-month windows cover little more than two years, about five independent periods, and IHSG

@@ -139,7 +139,7 @@ export type Skip = "lot" | "debt" | "shariah" | "sector";
 export type Pillar = "moat" | "health" | "value";
 export type Scoring = { weights: Record<Criterion, number>; own_bonus: number; strong: number; weak: number; gap: number };
 export type ActionSignal = "sell" | "strong_buy" | "buy" | "wait" | "enough" | "hold" | "stop";
-export type Actions = { source: "bibit" | "paper" | null; rows: { ticker: string; score: number | null; final: number | null; owned: boolean; in_plan: boolean; des?: boolean;
+export type Actions = { source: "bibit" | "paper" | null; pool: Pool; rows: { ticker: string; score: number | null; final: number | null; owned: boolean; in_plan: boolean; des?: boolean;
   target_pct: number; held_pct: number; gap_pp: number; zone: "buy" | "fair" | "above fair" | null; signal: ActionSignal }[] };
 export type ScreenRow = {
   ticker: string; name: string; sector: string; market_cap: number | null; value60: number; roe: number | null; pe: number | null;
@@ -183,8 +183,10 @@ export type HomeStep = { id: string; level: "do" | "know"; view: string; items: 
 export type Home = { steps: HomeStep[]; next: { dca: string; screen: string } };
 export type ScreenFunnel = { stages: { id: "liquid" | "business" | "audit" | "value"; left: number; stopped: string[] }[];
   zones: Record<"buy" | "fair" | "above fair", number> };
+export type Pool = "des" | "any";
 export type Screen = { running: boolean; result: ScreenResult | null; funnel: ScreenFunnel | null; plan: PickedPlan;
-  scoring: Scoring; defaults: Scoring; pillars: Record<Pillar, Criterion[]>; investor: Answers | null; max_commodity: number;
+  /** The weights in use, and both sets: Shariah stocks only ("des") and all stocks ("any"). */
+  scoring: Scoring; scoring_pool: Pool; scorings: Record<Pool, Scoring>; pillars: Record<Pillar, Criterion[]>; investor: Answers | null; max_commodity: number;
   /** Non-Shariah stocks are allowed, but the last screen didn't look at them. */ missing_pool: boolean };
 /** Empty object before the first screen. */
 export type PickedPlan = { stocks?: { ticker: string; score: number; final: number; target_pct: number }[]; added?: string[]; removed?: string[]; replaced?: Record<string, string> };

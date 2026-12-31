@@ -141,9 +141,9 @@ export function WizardView({ tick, at, go, onImported }: { tick: number; at: num
           {t("Screening the stocks with your answers. This takes a few minutes; you can leave this page open or come back later.", "Sedang menyaring saham dengan jawaban Anda. Butuh beberapa menit; halaman ini boleh dibiarkan terbuka atau ditinggal dulu.")}</p>)}
       {step === "why" && !running && screen?.missing_pool && (
         <p className="max-w-prose rounded-md border border-warn/40 bg-warn/10 p-3 text-sm">{t("Non-Shariah stocks aren't in this result yet, because the last screen couldn't include them. Run it again on the Screener page.", "Saham nonsyariah belum ada di hasil ini, karena penyaringan terakhir belum bisa memasukkannya. Jalankan lagi di halaman Screener.")}</p>)}
-      {step === "why" && !running && (screen && plan ? (
+      {step === "why" && !running && (screen ? (
         <div className="space-y-6">
-          {screen.funnel && <ScreenFunnel screen={screen} plan={plan} lang={lang} played={played} onDone={funnelDone} />}
+          {screen.funnel && <ScreenFunnel screen={screen} lang={lang} played={played} onDone={funnelDone} />}
           {!screen.result && <p className="text-sm">{t("The screener builds the ranking. Start it from the Screener page; it takes a few minutes.", "Screener yang membentuk peringkatnya. Mulai dari halaman Screener; butuh beberapa menit.")}</p>}
           {played && screen.result && (
             <section className="space-y-3">
@@ -157,7 +157,11 @@ export function WizardView({ tick, at, go, onImported }: { tick: number; at: num
           <p className="max-w-prose text-sm">{actions.source === "bibit"
             ? t(`This is ranking 2: ${100 - screen.scoring.own_bonus}% of the company score, plus ${screen.scoring.own_bonus} points for stocks you already own in Bibit. Percentages are shares of all your stocks.`,
               `Ini ranking 2: ${100 - screen.scoring.own_bonus}% dari skor perusahaan, ditambah ${screen.scoring.own_bonus} poin untuk saham yang sudah Anda punya di Bibit. Persentasenya adalah porsi dari seluruh saham Anda.`)
-            : t("No Bibit portfolio is imported, so this is compared with the paper account and ranking 2 equals ranking 1.", "Portofolio Bibit belum diimpor, jadi ini dibandingkan dengan akun paper dan ranking 2 sama dengan ranking 1.")}</p>
+            : t("No Bibit portfolio is imported, so no stock gets points for being owned. Percentages are shares of the paper account.", "Portofolio Bibit belum diimpor, jadi tidak ada saham yang mendapat poin kepemilikan. Persentasenya adalah porsi dari akun paper.")}</p>
+          <p className="max-w-prose text-sm">{t(`The top 12 become the plan, with at most 2 per sector and ${screen.max_commodity} commodity ${screen.max_commodity === 1 ? "stock" : "stocks"}, so one bad industry can't sink it.`,
+            `12 teratas menjadi rencana, maksimal 2 per sektor dan ${screen.max_commodity} saham komoditas, supaya satu industri yang jatuh tidak menenggelamkannya.`)}
+            {plan && <> {t(`Every order also has guardrails: at most ${plan.limits.max_stock_cost_pct}% in one stock and ${plan.limits.max_sector_pct}% in one sector, ${plan.limits.sell_cooldown_days} days to think before selling, and ${plan.autopilot ? "auto-approve is on, so orders in the simulation run without asking you" : "nothing happens until you approve it"}.`,
+              `Setiap order juga punya pagar pengaman: maksimal ${plan.limits.max_stock_cost_pct}% di satu saham dan ${plan.limits.max_sector_pct}% di satu sektor, ${plan.limits.sell_cooldown_days} hari berpikir sebelum menjual, dan ${plan.autopilot ? "auto-approve sedang menyala, jadi order simulasi jalan tanpa bertanya" : "tidak ada yang terjadi sebelum Anda setujui"}.`)}</>}</p>
           {screen.investor && <InvestorWarnings answers={screen.investor} lang={lang} />}
           <ActionTable actions={actions} lang={lang} />
         </div>
