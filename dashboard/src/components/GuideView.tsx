@@ -272,6 +272,54 @@ const SECTIONS: Section[] = [
     },
   },
   {
+    id: "bibit",
+    title: { en: "8c. Bibit (your real portfolio)", id: "8c. Bibit (portofolio asli Anda)" },
+    what: {
+      en: "Imports the stock part of your Bibit transaction-history PDFs and shows your real holdings, profit and dividends, against IHSG and against the plan's rules. Read-only: the app never trades your Bibit account.",
+      id: "Mengimpor bagian saham dari PDF riwayat transaksi Bibit dan menampilkan kepemilikan, untung/rugi, dan dividen asli Anda, dibanding IHSG dan dibanding aturan rencana. Hanya baca: aplikasi tidak pernah bertransaksi di akun Bibit Anda.",
+    },
+    steps: {
+      en: [
+        "Open Bibit (left menu) and choose your PDF files, one per year. Import every year you traded, or the numbers are incomplete.",
+        "Check that each section says \"matches Total\", and read the \"Check these\" list.",
+        "Read the Status column. \"Pause buys\" means hold but don't add. \"Exit\" appears only after two failed half-yearly screens.",
+      ],
+      id: [
+        "Buka Bibit (menu kiri) dan pilih file PDF, satu per tahun. Impor semua tahun Anda bertransaksi, kalau tidak angkanya belum lengkap.",
+        "Pastikan tiap bagian tertulis \"matches Total\", dan baca daftar \"Check these\".",
+        "Baca kolom Status. \"Pause buys\" artinya tahan, jangan tambah. \"Exit\" baru muncul setelah dua kali gagal di screener setengah tahunan.",
+      ],
+    },
+    tip: {
+      en: "Your name, SID and the PDF are not stored, but anyone who can open this dashboard can see your holdings.",
+      id: "Nama, SID, dan PDF tidak disimpan, tapi siapa pun yang bisa membuka dashboard ini bisa melihat kepemilikan Anda.",
+    },
+  },
+  {
+    id: "exit",
+    title: { en: "8d. When buying pauses, and how a stock leaves", id: "8d. Kapan beli ditahan, dan cara saham keluar" },
+    what: {
+      en: "The screener decides what belongs in the plan; fair value decides when to buy or sell it.",
+      id: "Screener menentukan saham apa yang layak ada di rencana; nilai wajar menentukan kapan dibeli atau dijual.",
+    },
+    steps: {
+      en: [
+        "Above fair value: the monthly DCA skips it and the money goes to other stocks (or stays as cash). After 6 skipped months in a row it is bought again.",
+        "Fails the screener: no new buys. Nothing is sold yet.",
+        "Fails the next half-yearly screen too: when the price is at or above fair value, a 7-day cooling-off starts, then a third is proposed for sale, at most once a month and one stock per quarter. You still approve each sale.",
+        "Still held after a year of failing: you get an alert to review the thesis by hand.",
+        "Off the Shariah list (DES): sold within 30 days whatever the price.",
+      ],
+      id: [
+        "Di atas nilai wajar: DCA bulanan melewatinya, uangnya ke saham lain (atau tetap jadi kas). Setelah 6 bulan berturut-turut dilewati, saham itu dibeli lagi.",
+        "Gagal screener: tidak ada pembelian baru. Belum ada yang dijual.",
+        "Gagal lagi di screener setengah tahun berikutnya: saat harga di atau di atas nilai wajar, masa tenang 7 hari dimulai, lalu sepertiga posisi diusulkan untuk dijual, maksimal sebulan sekali dan satu saham per kuartal. Setiap penjualan tetap menunggu persetujuan Anda.",
+        "Masih dipegang setelah setahun gagal: Anda mendapat peringatan untuk meninjau tesisnya sendiri.",
+        "Keluar dari daftar syariah (DES): dijual dalam 30 hari, berapa pun harganya.",
+      ],
+    },
+  },
+  {
     id: "other",
     title: { en: "9. Portfolio, Market, Orders", id: "9. Portfolio, Market, Orders" },
     what: {

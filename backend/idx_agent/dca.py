@@ -6,6 +6,8 @@ Each month (within the first DCA_WINDOW_DAYS business days):
      or immediately to target if it fell below the 4% floor outside a bear episode);
   3. spend the remaining cash on the most *underweight* model holdings, in whole lots; between holdings
      that are about equally underweight, one in its valuation buy zone goes first (BUY_ZONE_TIE_BAND).
+     Skipped: stocks failing the screener (exits.py) and stocks above fair value, the latter for at most
+     MAX_SKIPS months in a row (a good stock can stay "expensive" for years, or the fair value is out of date).
 
 Underweight-first buying gives two of the deck's rules for free: expensive lots are
 bought every 2-3 months once enough gap has built up (cadence), and money left over
@@ -17,13 +19,14 @@ from __future__ import annotations
 
 from datetime import date
 
-from . import broker, data, proposals, shariah, valuation
+from . import broker, data, exits, proposals, shariah, valuation
 from .config import get_settings
-from .db import Account, Contribution, ReserveState, add_alert, now_wib, session
+from .db import Account, Contribution, DcaPause, ReserveState, add_alert, now_wib, session
 from .idx_rules import LOT_SIZE
 
 
 BUY_ZONE_TIE_BAND = 0.05  # a buy-zone stock beats one at most 5% of target more underweight
+MAX_SKIPS = 6  # after this many months above fair value in a row, DCA buys the stock again
 
 
 def lot_cost(price: float, fee_pct: float) -> float:
@@ -114,6 +117,25 @@ def business_day_of_month(d: date) -> int:
     return sum(1 for day in range(1, d.day + 1) if date(d.year, d.month, day).weekday() < 5)
 
 
+def above_fair_gate(zones: dict[str, str | None], month: str) -> tuple[set[str], set[str]]:
+    """(tickers to skip this month, tickers bought although above fair because they were skipped MAX_SKIPS times).
+    An unknown zone never skips and leaves the count alone."""
+    skip, resumed = set(), set()
+    with session() as s:
+        for t, zone in zones.items():
+            row = s.get(DcaPause, t)
+            if zone == "above fair":
+                row = row or DcaPause(ticker=t)
+                if row.last_month != month:
+                    row.months, row.last_month = row.months + 1, month
+                (skip if row.months <= MAX_SKIPS else resumed).add(t)
+                s.add(row)
+            elif zone and row:
+                s.delete(row)
+        s.commit()
+    return skip, resumed
+
+
 def _deposit(month: str) -> tuple[float, float]:
     """Deposit the contribution and accrue one month of reserve yield. Returns (contribution, yield)."""
     cfg = get_settings()
@@ -175,16 +197,28 @@ def run_monthly(force: bool = False) -> str:
     pf = broker.portfolio()
     values = {p["ticker"]: p["market_value"] for p in pf["positions"]}
     targets = {t.ticker: t.target_pct for t in shariah.model_portfolio() if shariah.is_eligible(t.ticker)[0]}
-    prices = prices_for(list(targets))
+    exits.sync()
+    failing = set(exits.watched()) & set(targets)
+    prices = prices_for([t for t in targets if t not in failing])
     budget = pf["cash"] * 0.998  # keep a small buffer for tick rounding
-    in_zone = {t for t in prices if valuation.value(t).get("zone") == "buy"}
-    plan = allocate(budget, targets, values, prices, pf["equity"], cfg.buy_fee_pct, in_zone)
+    zones = {t: valuation.value(t).get("zone") for t in prices}
+    in_zone = {t for t, z in zones.items() if z == "buy"}
+    skip, resumed = above_fair_gate(zones, month)
+    buyable = {t: pct for t, pct in targets.items() if t not in failing | skip}
+    plan = allocate(budget, buyable, values, prices, pf["equity"], cfg.buy_fee_pct, in_zone)
 
     batch = f"DCA-{month}"
     lines = [f"🗓 DCA {month}: +Rp{contrib:,.0f} contributed, Rp{topup:,.0f} → reserve"
              + (f", reserve yield +Rp{y:,.0f}" if y else ""),
              f"NAV Rp{pf['equity']:,.0f} · cash Rp{pf['cash']:,.0f} · reserve Rp{pf['reserve']:,.0f}"]
-    missing = [t for t in targets if t not in prices]
+    if failing:
+        lines.append("⏸ fails the screener (no new buys): " + ", ".join(sorted(failing)))
+    if skip:
+        lines.append("⏸ above fair value (skipped this month): " + ", ".join(sorted(skip)))
+    if resumed:
+        lines.append(f"↩️ above fair value for more than {MAX_SKIPS} months, bought again; check that the fair value is "
+                     "up to date: " + ", ".join(sorted(resumed)))
+    missing = [t for t in buyable if t not in prices]
     if missing:
         lines.append("⚠️ missing or stale price (skipped this month): " + ", ".join(missing))
     if not plan:

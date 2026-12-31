@@ -34,6 +34,21 @@ treats as secondary. The reference apps show *how* to build it. The deck says *w
 One tension: the deck says "never sell Core in a drawdown". The app's current −20% core stop and auto-sell autopilot
 contradict that, and should be removed for the Shariah-DCA profile.
 
+### Corrections to the deck
+
+Where the deck contradicts itself or its numbers don't add up, the app does this instead:
+
+| Deck | Problem | What the app does |
+|---|---|---|
+| §8.6: Rp15 jt/month at 10% for 20 years → Rp12.3 bn | Overstated. With monthly deposits at a 10% effective yearly return it is about Rp10.8 bn (8%: 8.5, not 9.3; 12%: 13.7, not 16.5). 15 years at 10%: 6.0, not 6.4. | The Simulator computes its own figures. |
+| "Valuation matters at the entry, not the exit", but exit triggers 2 and 7 depend on valuation | Contradiction | Valuation times both buys (skip above fair value) and staged exits (only at or above fair value). It never forces a sale. |
+| Fixed monthly weights | Keeps buying stocks that are above fair value | DCA skips them, for at most 6 months in a row, because a good stock can stay expensive for years and a fair value can be out of date. |
+| No rule for a holding whose quality fades without a dramatic event | Gap between "keep buying" and "thesis broken" | Fails one screen: stop buying. Fails the next half-yearly screen too: leave in thirds. |
+| Trim any stock above 15% | In a small, young portfolio one lot can cross 15% without the stock being a "winner" | Paper account unchanged. For the imported Bibit portfolio the app only suggests pausing buys and letting new money dilute it. |
+
+Known limit: the screener uses the latest ROE, so cyclical stocks bought at the bottom of their cycle (the deck's own case for
+SMGR, BSDE and INCO) can fail it. That is why one failure only pauses buying.
+
 ---
 
 ## 2. Reference apps: what each is, how it works

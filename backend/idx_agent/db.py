@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date as dt_date, datetime, timezone
 from typing import Iterator
 
 from sqlalchemy import inspect, text
@@ -61,6 +61,32 @@ class Order(SQLModel, table=True):
     trigger: str = ""  # SELL: exit trigger (guards.EXIT_TRIGGERS) or "" for a discretionary (urge) sell
     zone: str = ""  # BUY: valuation zone at the fill (buy | fair | above fair), "" if unknown
     created_at: datetime = Field(default_factory=now_wib, index=True)
+
+
+class BibitTxn(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    uid: str = Field(index=True, unique=True)  # dedupe key: re-importing a statement adds nothing
+    date: dt_date
+    ticker: str = Field(index=True)
+    kind: str  # BUY | SELL | EXERCISE | DIVIDEND
+    shares: float
+    price: float  # per share (dividend per share for DIVIDEND)
+    value: float  # net rupiah: paid for BUY/EXERCISE, received for SELL/DIVIDEND
+
+
+class ExitWatch(SQLModel, table=True):
+    """A holding / model stock that fails the Shariah screener (exits.py). Deleted when it passes again."""
+    ticker: str = Field(primary_key=True)
+    since: datetime  # date of the first failing screen
+    reasons: str = ""
+    start_lots: int = 0  # position size when the first exit tranche was proposed
+
+
+class DcaPause(SQLModel, table=True):
+    """Consecutive monthly DCAs that skipped a stock because it was above fair value."""
+    ticker: str = Field(primary_key=True)
+    months: int = 0
+    last_month: str = ""  # YYYY-MM
 
 
 class Contribution(SQLModel, table=True):

@@ -143,6 +143,27 @@ def test_proposal_lifecycle(market):
     assert proposals.reject(r.id).status == "REJECTED"
 
 
+def test_dca_skips_failing_and_above_fair_stocks(market, monkeypatch):
+    import json
+
+    from idx_agent import screener, valuation
+    from idx_agent.db import DcaPause, ExitWatch
+    screener.RESULT.write_text(json.dumps({"ran_at": now_wib().isoformat(), "rows": [
+        {"ticker": t, "fails": ["ROE 1% < 10%"] if t == "SMGR" else []} for t in shariah.targets()]}))
+    monkeypatch.setattr(valuation, "value", lambda t: {"zone": "above fair" if t == "PGAS" else "buy"})
+    report = dca.run_monthly(force=True)
+    bought = {p.ticker for p in proposals.pending(kind="DCA")}
+    assert bought and not bought & {"SMGR", "PGAS"}
+    assert "fails the screener (no new buys): SMGR" in report and "above fair value (skipped this month): PGAS" in report
+    why = {h["ticker"]: h["buy_pause"] for h in plan.summary()["holdings"]}
+    assert "ROE" in why["SMGR"] and "above fair" in why["PGAS"] and why["TLKM"] == ""
+    with session() as s:
+        for m in (DcaPause, ExitWatch):
+            for r in s.exec(select(m)).all():
+                s.delete(r)
+        s.commit()
+
+
 def test_dca_month(market):
     report = dca.run_monthly(force=True)
     pf = broker.portfolio()

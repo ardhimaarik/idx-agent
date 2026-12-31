@@ -12,7 +12,7 @@ from sqlmodel import select
 
 from . import data, guards
 from .config import get_settings
-from .db import Account, Contribution, Order, Position, Proposal, ReserveState, add_alert, journal, session
+from .db import Account, Contribution, DcaPause, ExitWatch, Order, Position, Proposal, ReserveState, add_alert, journal, session
 from .idx_rules import LOT_SIZE, lots_for_budget, price_limits, round_to_tick
 
 
@@ -247,11 +247,15 @@ def size_swing(equity: float, cash: float, entry: float, stop: float) -> int:
 def reset_account() -> None:
     cfg = get_settings()
     with session() as s:
-        for model in (Position, Order, Proposal, ReserveState, Contribution):
+        for model in (Position, Order, Proposal, ReserveState, Contribution, DcaPause):
             for row in s.exec(select(model)).all():
                 s.delete(row)
         acct = s.get(Account, 1)
         acct.cash = acct.starting_cash = cfg.starting_cash
         acct.reserve = acct.contributed = 0.0
+        acct.last_dca_month = ""
+        for w in s.exec(select(ExitWatch)).all():  # screener state stays; only the sale in progress is void
+            w.start_lots = 0
+            s.add(w)
         s.add(acct)
         s.commit()

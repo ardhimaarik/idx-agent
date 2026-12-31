@@ -7,6 +7,7 @@
     * bucket > 60% / sector > 30% -> alert (fix with new money, not by selling)
     * PER > 2x 5y average / net debt-EBITDA > 4x with interest cover < 3x -> weekly alert (valuation.py)
     * an eligible holding / model / watchlist stock at or below its buy-zone price -> alert (once per 30 days)
+    * fails the screener -> no new buys; confirmed by the next screen -> staged exit proposals (exits.py)
   Other fundamental triggers (thesis broken, governance, structural change) need human judgement;
   they stay in the journal/review.
 """
@@ -16,10 +17,12 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 
-from . import broker, corporate_actions, des_sync, proposals, reserve, shariah, valuation
+from sqlmodel import select
+
+from . import broker, corporate_actions, des_sync, exits, proposals, reserve, shariah, valuation
 from .config import get_settings
-from .db import Account, now_wib, session, watchlist
-from .dca import business_day_of_month
+from .db import Account, DcaPause, now_wib, session, watchlist
+from .dca import MAX_SKIPS, business_day_of_month
 
 
 def summary() -> dict:
@@ -29,6 +32,10 @@ def summary() -> dict:
     tgt = shariah.targets()
     uni = shariah.universe()
     held = {p["ticker"]: p for p in pf["positions"]}
+
+    failing = exits.watched()
+    with session() as s:
+        skipped = {r.ticker: r.months for r in s.exec(select(DcaPause)).all() if r.months <= MAX_SKIPS}
 
     rows = []
     for t in sorted(set(tgt) | set(held), key=lambda x: (-(tgt[x].target_pct if x in tgt else 0), x)):
@@ -46,6 +53,8 @@ def summary() -> dict:
             "market_value": p["market_value"] if p else 0.0, "unrealized_pct": p["unrealized_pct"] if p else None,
             "eligible": ok, "eligibility_note": why, "verified": bool(u and u.verified),
             "in_model": t in tgt, "pending": len(proposals.pending(t)),
+            "buy_pause": (f"fails the screener: {failing[t].reasons}" if t in failing else
+                          f"above fair value: skipped by the last {skipped[t]} DCA(s)" if t in skipped else ""),
         })
 
     buckets = []
@@ -171,6 +180,7 @@ def run_checks() -> str:
             if reserve._alert_once(f"Sector {x['sector']} is {x['actual_pct']:.1f}% of NAV (> {cfg.max_sector_pct:g}%).",
                                    f"Sector {x['sector']} is"):
                 lines.append(f"⚖️ sector {x['sector']} {x['actual_pct']:.1f}% > {cfg.max_sector_pct:g}%")
+    lines += exits.run()
     lines += buy_zone_check()
     n = proposals.expire_stale()
     if n:

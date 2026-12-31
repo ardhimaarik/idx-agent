@@ -184,6 +184,7 @@ export function PlanView({ tick, run, busy, openStock }: { tick: number; run: Ru
                   <td className="py-2 pr-4 font-sans">
                     <button className="font-semibold hover:text-accent" onClick={() => openStock(h.ticker)}>{h.ticker}</button>
                     <div className="max-w-40 truncate text-xs text-muted">{h.name}</div>
+                    {h.buy_pause && <span title={h.buy_pause}><Badge cls="bg-warn/15 text-warn">buys paused</Badge></span>}
                   </td>
                   <td className="pr-4"><Badge>{h.bucket}</Badge></td>
                   <td className="pr-4 font-sans text-xs text-muted">{h.sector}</td>

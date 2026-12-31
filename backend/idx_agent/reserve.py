@@ -16,7 +16,7 @@ from datetime import date, timedelta
 
 from sqlmodel import select
 
-from . import broker, data, proposals, shariah
+from . import broker, data, exits, proposals, shariah
 from .config import get_settings
 from .dca import prices_for, split_by_weight
 from .db import Account, Alert, ReserveState, add_alert, aware, now_wib, session
@@ -183,8 +183,9 @@ def run_daily() -> str:
                          f"this week Rp{st.week_deployed:,.0f} of the {cfg.reserve_weekly_cap_pct:g}% weekly cap; "
                          f"deployable now Rp{amount:,.0f} (minimum Rp{MIN_DEPLOY:,.0f}).")
             return "\n".join(lines)
+        failing = exits.watched()  # fails the screener: no new buys
         weights = {t.ticker: t.target_pct for t in shariah.model_portfolio()
-                   if t.bucket in LEVEL_BUCKETS[lvl] and shariah.is_eligible(t.ticker)[0]}
+                   if t.bucket in LEVEL_BUCKETS[lvl] and shariah.is_eligible(t.ticker)[0] and t.ticker not in failing}
         prices = prices_for(list(weights))
         plan = split_by_weight(amount * 0.998, weights, {t: p for t, p in prices.items() if t in weights},
                                cfg.buy_fee_pct)

@@ -23,3 +23,10 @@ def _no_valuation_on_buy(monkeypatch):
     """broker.buy records the valuation zone; tests must not fetch statements from Yahoo for that."""
     from idx_agent import broker
     monkeypatch.setattr(broker, "_zone", lambda t: "")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_screen(monkeypatch, tmp_path):
+    """The developer's own data/screen.json must not pause buys in tests."""
+    from idx_agent import screener
+    monkeypatch.setattr(screener, "RESULT", tmp_path / "screen.json")

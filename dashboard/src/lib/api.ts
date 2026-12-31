@@ -70,7 +70,7 @@ export type PlanHolding = {
   ticker: string; name: string; sector: string; bucket: string; target_pct: number; actual_pct: number;
   drift_pp: number; cost_pct: number; lots: number; price: number | null; market_value: number;
   unrealized_pct: number | null; eligible: boolean; eligibility_note: string; verified: boolean;
-  in_model: boolean; pending: number;
+  in_model: boolean; pending: number; buy_pause: string;
 };
 export type MarketState = {
   close: number; sma200: number; ath: number; ath_date: string; drawdown_pct: number; vs_sma200_pct: number;
@@ -152,3 +152,19 @@ export type Performance = {
   };
   zones: { zones: Record<"buy" | "fair" | "above fair", ZoneScore>; unrecorded: number };
 };
+export type BibitPosition = {
+  ticker: string; shares: number; cost: number; avg_price: number; price: number | null; market_value: number | null;
+  unrealized: number | null; realized: number; dividends: number; weight_pct: number; first: string; last: string;
+  zone: string | null; fair: number | null; in_model: boolean; des: boolean | null; screen: string; screen_fails: string[];
+  target_pct: number; status: { action: string; text: string };
+};
+export type BibitClosed = { ticker: string; realized: number; dividends: number; bought: number; first: string; last: string };
+export type BibitSummary = { empty: true } | {
+  empty: false; first: string; last: string; count: number; years: number[]; missing_years: number[]; warnings: string[];
+  positions: BibitPosition[]; closed: BibitClosed[]; screen_ran_at: string | null;
+  totals: { market_value: number; cost: number; unrealized: number; realized: number; dividends: number; bought: number };
+  vs_ihsg: Performance["dca"];
+  plan: { ticker: string; target_pct: number; held_pct: number }[];
+};
+export type BibitImport = { imported: number; skipped: number; period: string; warnings: string[];
+  checks: { section: string; ok: boolean; expected: number[]; parsed: number[] }[] };
