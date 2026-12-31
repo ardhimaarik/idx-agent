@@ -246,6 +246,32 @@ const SECTIONS: Section[] = [
     },
   },
   {
+    id: "performance",
+    title: { en: "8b. Performance (how well is it doing?)", id: "8b. Performance (seberapa bagus hasilnya?)" },
+    what: {
+      en: "Your real results. Top: your DCA against the same money put into IHSG on the same days. Bottom: whether stocks bought while in the valuation \"buy\" zone did better than ones bought at fair or above fair.",
+      id: "Hasil nyata Anda. Atas: DCA Anda dibanding uang yang sama dimasukkan ke IHSG di hari yang sama. Bawah: apakah saham yang dibeli saat di zona \"buy\" hasilnya lebih baik daripada yang dibeli saat fair atau above fair.",
+    },
+    steps: {
+      en: [
+        "Open Performance (left menu).",
+        "Compare \"Your plan now\" with \"Same money in IHSG\". \"Plan minus IHSG\" shows who is ahead, in percentage points.",
+        "The chart fills in day by day from the 16:20 close; yearly returns (/yr) appear after 12 months.",
+        "In the buy-zone table, the \"buy\" row should beat \"fair\" and \"above fair\" over time if the valuation model works.",
+      ],
+      id: [
+        "Buka Performance (menu kiri).",
+        "Bandingkan \"Your plan now\" dengan \"Same money in IHSG\". \"Plan minus IHSG\" menunjukkan siapa yang unggul, dalam poin persen.",
+        "Grafik terisi setiap hari dari penutupan jam 16:20; return tahunan (/yr) muncul setelah 12 bulan.",
+        "Di tabel zona beli, baris \"buy\" seharusnya mengalahkan \"fair\" dan \"above fair\" seiring waktu kalau model valuasinya bekerja.",
+      ],
+    },
+    tip: {
+      en: "Judge it after a year or more. A few weeks or months mostly show luck. IHSG here has no dividends, so it is slightly understated.",
+      id: "Nilai setelah setahun atau lebih. Beberapa minggu atau bulan kebanyakan hanya keberuntungan. IHSG di sini tanpa dividen, jadi sedikit lebih rendah dari seharusnya.",
+    },
+  },
+  {
     id: "other",
     title: { en: "9. Portfolio, Market, Orders", id: "9. Portfolio, Market, Orders" },
     what: {

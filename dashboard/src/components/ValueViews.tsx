@@ -147,7 +147,7 @@ function FanChart({ s, real }: { s: Simulation; real: boolean }) {
   );
 }
 
-function Lines({ series, labels }: { series: { values: number[]; color: string; dashed?: boolean; name: string }[]; labels: string[] }) {
+export function Lines({ series, labels }: { series: { values: number[]; color: string; dashed?: boolean; name: string }[]; labels: string[] }) {
   const W = 720, H = 240, P = 48;
   const max = Math.max(...series.flatMap((s) => s.values)) || 1;
   const n = labels.length;

@@ -13,3 +13,13 @@ for _k, _v in {"TELEGRAM_CHAT_ID": "", "OPENROUTER_API_KEY": "", "LLM_API_KEY": 
     os.environ[_k] = _v
 os.environ["AUTOPILOT"] = "false"
 os.environ["STRATEGY_PROFILE"] = "shariah_dca"
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _no_valuation_on_buy(monkeypatch):
+    """broker.buy records the valuation zone; tests must not fetch statements from Yahoo for that."""
+    from idx_agent import broker
+    monkeypatch.setattr(broker, "_zone", lambda t: "")

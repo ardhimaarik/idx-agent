@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from . import (agent, broker, corporate_actions, data, dca, dca_backtest, intraday, des_sync, engine, envfile, health, plan, proposals, reserve, scheduler, shariah,
+from . import (agent, broker, corporate_actions, data, dca, dca_backtest, intraday, performance, des_sync, engine, envfile, health, plan, proposals, reserve, scheduler, shariah,
                research_refresh, research_score, screener, simulate, telegram_bot, valuation)
 from .config import get_settings
 from .db import (Alert, EquitySnapshot, JournalEntry, Order, Research, Signal, WatchItem, engine as db_engine,
@@ -138,6 +138,12 @@ def screen_watch(ticker: str):
         return {"message": screener.watch(ticker)}
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
+
+
+@app.get("/api/performance")
+def performance_summary():
+    """Real DCA vs IHSG bought with the same money on the same days, plus the buy-zone scorecard."""
+    return performance.summary()
 
 
 @app.get("/api/intraday/backtest")

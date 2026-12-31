@@ -12,7 +12,7 @@ from sqlmodel import select
 
 from . import data, guards
 from .config import get_settings
-from .db import Account, Order, Position, Proposal, ReserveState, add_alert, journal, session
+from .db import Account, Contribution, Order, Position, Proposal, ReserveState, add_alert, journal, session
 from .idx_rules import LOT_SIZE, lots_for_budget, price_limits, round_to_tick
 
 
@@ -86,6 +86,15 @@ def default_bucket(ticker: str) -> str:
     return bucket_of(ticker) or "value"
 
 
+def _zone(ticker: str) -> str:
+    """Valuation zone right now, stored on the order for the buy-zone scorecard ("" if unknown)."""
+    try:
+        from . import valuation
+        return valuation.value(ticker).get("zone") or ""
+    except Exception:
+        return ""
+
+
 def buy(ticker: str, lots: int, *, bucket: str | None = None, stop_loss: float | None = None,
         take_profit: float | None = None, strategy: str = "", source: str = "manual",
         reason: str = "", limit_price: float | None = None) -> Fill:
@@ -95,6 +104,7 @@ def buy(ticker: str, lots: int, *, bucket: str | None = None, stop_loss: float |
     if lots <= 0:
         raise OrderError("Lots must be > 0")
     last, prev = _price(ticker)
+    zone = "" if bucket in guards.SATELLITE_BUCKETS or not cfg.shariah else _zone(ticker)
     px = round_to_tick(limit_price if limit_price else last, "up")
     lo, hi = price_limits(prev, cfg.arb_pct)
     if not lo <= px <= hi:
@@ -131,7 +141,7 @@ def buy(ticker: str, lots: int, *, bucket: str | None = None, stop_loss: float |
                            take_profit=take_profit, highest_close=px, strategy=strategy)
         s.add(pos)
         order = Order(ticker=ticker, side="BUY", lots=lots, price=px, fee=fee, bucket=pos.bucket,
-                      reason=reason, source=source)
+                      reason=reason, source=source, zone=zone)
         s.add(order)
         s.add(acct)
         s.commit()
@@ -237,7 +247,7 @@ def size_swing(equity: float, cash: float, entry: float, stop: float) -> int:
 def reset_account() -> None:
     cfg = get_settings()
     with session() as s:
-        for model in (Position, Order, Proposal, ReserveState):
+        for model in (Position, Order, Proposal, ReserveState, Contribution):
             for row in s.exec(select(model)).all():
                 s.delete(row)
         acct = s.get(Account, 1)

@@ -142,3 +142,13 @@ export type IntradayBacktest = {
   summary: { trades: number; wins: number; win_rate_pct: number | null; avg_r: number | null; avg_net_pct: number | null;
     by_exit: Record<"target" | "stop" | "time", number>; tickers: number; days: number };
 };
+export type ZoneScore = { n: number; avg_return_pct: number | null; avg_vs_ihsg_pct: number | null; beat_ihsg_pct: number | null; avg_days: number | null };
+export type Performance = {
+  dca: {
+    contributed: number; plan_value: number; ihsg_value: number; plan_return_pct: number | null; ihsg_return_pct: number | null;
+    plan_irr_pct: number | null; ihsg_irr_pct: number | null; days: number;
+    months: { month: string; contributed: number; ihsg_at: number; ihsg_value_now: number }[];
+    series: { date: string; contributed: number; plan: number; ihsg: number }[];
+  };
+  zones: { zones: Record<"buy" | "fair" | "above fair", ZoneScore>; unrecorded: number };
+};

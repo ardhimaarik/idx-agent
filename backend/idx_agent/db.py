@@ -59,6 +59,15 @@ class Order(SQLModel, table=True):
     realized_pnl: float | None = None
     source: str = "manual"  # manual | autopilot | telegram | agent
     trigger: str = ""  # SELL: exit trigger (guards.EXIT_TRIGGERS) or "" for a discretionary (urge) sell
+    zone: str = ""  # BUY: valuation zone at the fill (buy | fair | above fair), "" if unknown
+    created_at: datetime = Field(default_factory=now_wib, index=True)
+
+
+class Contribution(SQLModel, table=True):
+    """One monthly DCA deposit, dated, so performance can be compared with IHSG bought on the same days."""
+    id: int | None = Field(default=None, primary_key=True)
+    month: str  # YYYY-MM
+    amount: float
     created_at: datetime = Field(default_factory=now_wib, index=True)
 
 

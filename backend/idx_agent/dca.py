@@ -19,7 +19,7 @@ from datetime import date
 
 from . import broker, data, proposals, shariah, valuation
 from .config import get_settings
-from .db import Account, ReserveState, add_alert, now_wib, session
+from .db import Account, Contribution, ReserveState, add_alert, now_wib, session
 from .idx_rules import LOT_SIZE
 
 
@@ -125,6 +125,7 @@ def _deposit(month: str) -> tuple[float, float]:
         acct.contributed += cfg.monthly_contribution
         acct.last_dca_month = month
         s.add(acct)
+        s.add(Contribution(month=month, amount=cfg.monthly_contribution))
         s.commit()
     return cfg.monthly_contribution, y
 
