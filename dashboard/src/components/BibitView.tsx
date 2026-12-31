@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, num, pct, rp, tone, type BibitImport, type BibitSummary } from "@/lib/api";
+import type { Lang } from "./lang";
 import { Badge, Btn, Panel } from "./ui";
 import { Lines, ZONE_CLS } from "./ValueViews";
 
-const ACTION_CLS: Record<string, string> = {
+export const ACTION_CLS: Record<string, string> = {
   keep: "bg-up/15 text-up", pause: "bg-warn/15 text-warn", overweight: "bg-warn/15 text-warn", exit_watch: "bg-warn/15 text-warn", not_in_plan: "bg-warn/15 text-warn", exit_wait: "bg-warn/15 text-warn",
   exit_tranche: "bg-down/15 text-down", des_exit: "bg-down/15 text-down",
 };
@@ -13,7 +14,8 @@ const ACTION_LABEL: Record<string, string> = {
   keep: "keep", pause: "hold, pause buys", overweight: "overweight: pause buys", exit_watch: "watch: pause buys", not_in_plan: "not in plan", exit_wait: "exit: wait for fair", exit_tranche: "exit: 1/3 tranche", des_exit: "DES exit",
 };
 
-function Uploader({ onDone }: { onDone: () => void }) {
+export function Uploader({ onDone, lang = "en" }: { onDone: () => void; lang?: Lang }) {
+  const id = lang === "id";
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<{ name: string; r?: BibitImport; err?: string }[]>([]);
   const upload = async (files: FileList | null) => {
@@ -31,16 +33,16 @@ function Uploader({ onDone }: { onDone: () => void }) {
     onDone();
   };
   return (
-    <Panel title="Import Bibit statements" right={<span className="text-xs text-muted">Bibit app → Akun → Riwayat Transaksi → download PDF</span>}>
+    <Panel title={id ? "Impor riwayat Bibit" : "Import Bibit statements"} right={<span className="text-xs text-muted">Bibit app → Akun → Riwayat Transaksi → download PDF</span>}>
       <label className={`inline-flex cursor-pointer items-center gap-2 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white ${busy ? "opacity-60" : ""}`}>
-        {busy ? "Reading…" : "Choose PDF files"}
+        {busy ? (id ? "Membaca…" : "Reading…") : id ? "Pilih file PDF" : "Choose PDF files"}
         <input type="file" accept="application/pdf" multiple className="hidden" disabled={busy}
           onChange={(e) => { upload(e.target.files); e.target.value = ""; }} />
       </label>
       <p className="mt-2 text-xs text-muted">
-        One file per year is fine; importing the same file again adds nothing. Only the stock sections are read (transactions, rights
+        {id ? "Boleh satu file per tahun; mengimpor file yang sama lagi tidak menambah data. Yang dibaca hanya bagian saham (transaksi, exercise rights, dividen tunai), dengan parser biasa, dan tiap bagian dicocokkan dengan baris Total di PDF. Nama, SID, dan PDF-nya tidak disimpan." : <>One file per year is fine; importing the same file again adds nothing. Only the stock sections are read (transactions, rights
         exercises, cash dividends), by a plain parser, and each is checked against the statement&apos;s own Total line. Your name, SID and the
-        PDF itself are not stored.
+        PDF itself are not stored.</>}
       </p>
       {results.map(({ name, r, err }) => (
         <div key={name} className="mt-3 rounded-md bg-panel-2 px-3 py-2 text-sm">

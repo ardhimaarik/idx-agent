@@ -11,11 +11,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from . import (agent, bibit, broker, corporate_actions, data, dca, dca_backtest, intraday, performance, des_sync, engine, envfile, health, plan, proposals, reserve, scheduler, shariah,
+from . import (agent, bibit, broker, corporate_actions, data, dca, dca_backtest, intraday, performance, des_sync, engine, envfile, health, home, plan, proposals, reserve, scheduler, shariah,
                research_refresh, research_score, screener, simulate, telegram_bot, valuation)
 from .config import get_settings
 from .db import (Alert, EquitySnapshot, JournalEntry, Order, Research, Signal, WatchItem, engine as db_engine,
-                 get_session, journal, set_setting)
+                 get_session, journal, now_wib, set_setting)
 from .idx_rules import is_market_open
 from .indicators import enrich, snapshot
 from .universe import BENCHMARK, market_tickers
@@ -159,6 +159,14 @@ def bibit_summary():
 @app.delete("/api/bibit")
 def bibit_clear():
     return {"deleted": bibit.clear()}
+
+
+@app.get("/api/home")
+def home_page():
+    """Next steps and dates for the Home page and the first-run wizard."""
+    errors = [c["name"] for c in health.report()["checks"] if c["status"] == "error"]
+    return {"steps": home.next_steps(plan.summary(), bibit.summary(), screener.last(), errors),
+            "next": home.next_dates(now_wib().date())}
 
 
 @app.get("/api/performance")

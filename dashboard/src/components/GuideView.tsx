@@ -1,10 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Languages } from "lucide-react";
+import { LangToggle, useLang, type Lang } from "./lang";
 import { Panel } from "./ui";
 
-type Lang = "en" | "id";
 type T = Record<Lang, string>;
 type Section = { id: string; title: T; what: T; steps: Record<Lang, string[]>; tip?: T };
 
@@ -25,6 +23,18 @@ const UI = {
 };
 
 const SECTIONS: Section[] = [
+  {
+    id: "home",
+    title: { en: "0. Home and the getting-started wizard", id: "0. Home dan panduan awal" },
+    what: {
+      en: "Home is the page to open first. The top lists what needs doing now; below it, five cards follow the process from screener to simulation.",
+      id: "Home adalah halaman yang dibuka pertama. Bagian atas berisi apa yang perlu dilakukan sekarang; di bawahnya, lima kartu mengikuti prosesnya dari screener sampai simulasi.",
+    },
+    steps: {
+      en: ["Do the items under \"To do now\". If there are none, you are done.", "Click a card to see the details behind it.", "Press \"Replay the introduction\" on Home to run the wizard again."],
+      id: ["Kerjakan yang ada di \"Lakukan sekarang\". Kalau kosong, berarti sudah beres.", "Klik kartu untuk melihat detail di baliknya.", "Tekan \"Ulangi panduan awal\" di Home untuk menjalankan panduan lagi."],
+    },
+  },
   {
     id: "start",
     title: { en: "1. First-time setup", id: "1. Pengaturan pertama" },
@@ -254,13 +264,13 @@ const SECTIONS: Section[] = [
     },
     steps: {
       en: [
-        "Open Performance (left menu).",
+        "Open Performance (left menu, under Portfolio).",
         "Compare \"Your plan now\" with \"Same money in IHSG\". \"Plan minus IHSG\" shows who is ahead, in percentage points.",
         "The chart fills in day by day from the 16:20 close; yearly returns (/yr) appear after 12 months.",
         "In the buy-zone table, the \"buy\" row should beat \"fair\" and \"above fair\" over time if the valuation model works.",
       ],
       id: [
-        "Buka Performance (menu kiri).",
+        "Buka Performance (menu kiri, di bawah Portfolio).",
         "Bandingkan \"Your plan now\" dengan \"Same money in IHSG\". \"Plan minus IHSG\" menunjukkan siapa yang unggul, dalam poin persen.",
         "Grafik terisi setiap hari dari penutupan jam 16:20; return tahunan (/yr) muncul setelah 12 bulan.",
         "Di tabel zona beli, baris \"buy\" seharusnya mengalahkan \"fair\" dan \"above fair\" seiring waktu kalau model valuasinya bekerja.",
@@ -280,12 +290,12 @@ const SECTIONS: Section[] = [
     },
     steps: {
       en: [
-        "Open Bibit (left menu) and choose your PDF files, one per year. Import every year you traded, or the numbers are incomplete.",
+        "Open Bibit (left menu, under Portfolio) and choose your PDF files, one per year. Import every year you traded, or the numbers are incomplete.",
         "Check that each section says \"matches Total\", and read the \"Check these\" list.",
         "Read the Status column. \"Pause buys\" means hold but don't add. \"Exit\" appears only after two failed half-yearly screens.",
       ],
       id: [
-        "Buka Bibit (menu kiri) dan pilih file PDF, satu per tahun. Impor semua tahun Anda bertransaksi, kalau tidak angkanya belum lengkap.",
+        "Buka Bibit (menu kiri, di bawah Portfolio) dan pilih file PDF, satu per tahun. Impor semua tahun Anda bertransaksi, kalau tidak angkanya belum lengkap.",
         "Pastikan tiap bagian tertulis \"matches Total\", dan baca daftar \"Check these\".",
         "Baca kolom Status. \"Pause buys\" artinya tahan, jangan tambah. \"Exit\" baru muncul setelah dua kali gagal di screener setengah tahunan.",
       ],
@@ -321,19 +331,19 @@ const SECTIONS: Section[] = [
   },
   {
     id: "other",
-    title: { en: "9. Portfolio, Market, Orders", id: "9. Portfolio, Market, Orders" },
+    title: { en: "9. Paper account, Market, Orders", id: "9. Paper account, Market, Orders" },
     what: {
-      en: "Portfolio: positions, equity vs IHSG and recent activity. Market: IHSG, sector moves and a heatmap. Orders: every simulated fill.",
-      id: "Portfolio: posisi, ekuitas dibanding IHSG, dan aktivitas terbaru. Market: IHSG, pergerakan sektor, dan heatmap. Orders: semua transaksi simulasi.",
+      en: "Paper account: positions, equity vs IHSG and recent activity. Market: IHSG, sector moves and a heatmap. Orders: every simulated fill.",
+      id: "Paper account: posisi, ekuitas dibanding IHSG, dan aktivitas terbaru. Market: IHSG, pergerakan sektor, dan heatmap. Orders: semua transaksi simulasi.",
     },
     steps: {
       en: [
-        "Portfolio → check P/L and the Activity feed (alerts, fills, dividends).",
+        "Paper account → check P/L and the Activity feed (alerts, fills, dividends).",
         "Market → \"Market brief\" writes a short summary; click a tile in the heatmap to open that stock.",
         "Orders → full history. \"Reset account\" deletes all paper positions and orders (cannot be undone).",
       ],
       id: [
-        "Portfolio → cek untung/rugi dan feed Activity (peringatan, transaksi, dividen).",
+        "Paper account → cek untung/rugi dan feed Activity (peringatan, transaksi, dividen).",
         "Market → \"Market brief\" membuat ringkasan singkat; klik kotak di heatmap untuk membuka saham itu.",
         "Orders → riwayat lengkap. \"Reset account\" menghapus semua posisi dan order simulasi (tidak bisa dibatalkan).",
       ],
@@ -417,27 +427,13 @@ const SECTIONS: Section[] = [
   },
 ];
 
-function load(): Lang {
-  try { return localStorage.getItem("guide-lang") === "id" ? "id" : "en"; } catch { return "en"; }
-}
-
 export function GuideView() {
-  const [lang, setLang] = useState<Lang>("en");
-  useEffect(() => { setLang(load()); }, []);
-  const choose = (l: Lang) => { setLang(l); try { localStorage.setItem("guide-lang", l); } catch { /* private mode */ } };
+  const [lang, choose] = useLang();
 
   return (
     <div className="grid gap-4 lg:grid-cols-[14rem_1fr]">
       <div className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-        <div className="flex items-center gap-1 rounded-md border border-border bg-panel p-1" role="group" aria-label="Language">
-          <Languages className="mx-1 h-4 w-4 text-muted" />
-          {(["en", "id"] as const).map((l) => (
-            <button key={l} onClick={() => choose(l)} aria-pressed={lang === l}
-              className={`flex-1 rounded px-2 py-1 text-xs font-medium ${lang === l ? "bg-accent text-white" : "text-muted hover:text-text"}`}>
-              {l === "en" ? "English" : "Bahasa Indonesia"}
-            </button>
-          ))}
-        </div>
+        <LangToggle lang={lang} choose={choose} />
         <nav className="rounded-md border border-border bg-panel p-2 text-sm">
           <div className="px-2 pb-1 text-xs uppercase tracking-wider text-muted">{UI.topics[lang]}</div>
           {SECTIONS.map((s) => (

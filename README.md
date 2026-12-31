@@ -41,6 +41,10 @@ technicals, fundamentals and news. Paper buy and sell sit at the top; a sell wit
 
 ![TLKM stock page with chart, valuation, technicals and news](docs/screenshots/stock.png)
 
+**Home.** Opens first: what needs doing now, what is only worth knowing, and five cards that follow the process from
+screener to simulation. On the first visit in a browser a short wizard (English / Indonesian) explains the tool, imports
+your Bibit history if you have one, shows why each stock is in or on hold, and compares the plan with what you own.
+
 **Proposals.** Everything the DCA, the reserve, the exit checks, rights issues and Claude want to trade waits here for
 your approval. The guards run again when you approve.
 

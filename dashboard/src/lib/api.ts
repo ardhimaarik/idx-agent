@@ -168,3 +168,5 @@ export type BibitSummary = { empty: true } | {
 };
 export type BibitImport = { imported: number; skipped: number; period: string; warnings: string[];
   checks: { section: string; ok: boolean; expected: number[]; parsed: number[] }[] };
+export type HomeStep = { id: string; level: "do" | "know"; view: string; items: string[] };
+export type Home = { steps: HomeStep[]; next: { dca: string; screen: string } };

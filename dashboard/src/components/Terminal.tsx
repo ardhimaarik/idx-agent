@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import {
-  Activity, Bell, BookOpen, Briefcase, Brain, ClipboardCheck, Landmark, LineChart, NotebookPen, Play, RefreshCw, Search,
+  Activity, Bell, BookOpen, Briefcase, Brain, ChevronDown, ClipboardCheck, House, Landmark, LineChart, NotebookPen, Play, RefreshCw, Search,
   CircleHelp, Dices, ScanSearch, Settings as SettingsIcon, TrendingUp, Wallet, Signal as SignalIcon, Trash2,
 } from "lucide-react";
 import {
@@ -17,38 +17,49 @@ import { JournalView, PlanView, ProposalsView } from "./PlanViews";
 import { SettingsView } from "./SettingsView";
 import { BibitView } from "./BibitView";
 import { GuideView } from "./GuideView";
+import { HomeView } from "./HomeView";
 import { PerformanceView } from "./PerformanceView";
 import { ScreenerView } from "./ScreenerView";
+import { WizardView, wizardDone } from "./WizardView";
 import { ResearchHistory, ResearchScorecard, SimulatorView, ValuationPanel } from "./ValueViews";
 
-type View = "plan" | "proposals" | "journal" | "overview" | "signals" | "stock" | "research" | "market" | "orders" | "settings" | "simulator" | "screener" | "guide" | "performance" | "bibit";
+export type View = "home" | "wizard" | "plan" | "proposals" | "journal" | "overview" | "signals" | "stock" | "research" | "market" | "orders" | "settings" | "simulator" | "screener" | "guide" | "performance" | "bibit";
 
-const PLAN_NAV: { id: View; label: string; icon: typeof Activity }[] = [
-  { id: "plan", label: "Plan", icon: Landmark },
-  { id: "proposals", label: "Proposals", icon: ClipboardCheck },
-  { id: "journal", label: "Journal", icon: NotebookPen },
-  { id: "screener", label: "Screener", icon: ScanSearch },
-  { id: "performance", label: "Performance", icon: TrendingUp },
-  { id: "bibit", label: "Bibit", icon: Wallet },
-  { id: "simulator", label: "Simulator", icon: Dices },
+type NavItem = { id: View; label: string; icon: typeof Activity };
+const HOME: NavItem = { id: "home", label: "Home", icon: House };
+const GROUPS: { label: string; items: NavItem[] }[] = [
+  { label: "Strategy", items: [
+    { id: "plan", label: "Plan", icon: Landmark },
+    { id: "proposals", label: "Proposals", icon: ClipboardCheck },
+    { id: "screener", label: "Screener", icon: ScanSearch },
+    { id: "simulator", label: "Simulator", icon: Dices },
+    { id: "journal", label: "Journal", icon: NotebookPen },
+  ] },
+  { label: "Portfolio", items: [
+    { id: "overview", label: "Paper account", icon: Briefcase },
+    { id: "bibit", label: "Bibit", icon: Wallet },
+    { id: "performance", label: "Performance", icon: TrendingUp },
+    { id: "orders", label: "Orders", icon: BookOpen },
+  ] },
+  { label: "Research", items: [
+    { id: "stock", label: "Stock", icon: LineChart },
+    { id: "research", label: "AI research", icon: Brain },
+    { id: "market", label: "Market", icon: Activity },
+    { id: "signals", label: "Signals", icon: SignalIcon },
+  ] },
 ];
-
-const BASE_NAV: { id: View; label: string; icon: typeof Activity }[] = [
-  { id: "overview", label: "Portfolio", icon: Briefcase },
-  { id: "signals", label: "Signals", icon: SignalIcon },
-  { id: "stock", label: "Stock", icon: LineChart },
-  { id: "research", label: "Research", icon: Brain },
-  { id: "market", label: "Market", icon: Activity },
-  { id: "orders", label: "Orders", icon: BookOpen },
+const FOOT: NavItem[] = [
   { id: "settings", label: "Settings", icon: SettingsIcon },
   { id: "guide", label: "Guide / Panduan", icon: CircleHelp },
 ];
+const SHARIAH_ONLY: View[] = ["home", "wizard", "plan", "proposals", "journal", "screener", "performance", "bibit", "simulator"];
 
 const verdictCls = (v: string) =>
   v === "BUY" ? "bg-up/15 text-up" : v === "SELL" || v === "AVOID" ? "bg-down/15 text-down" : "bg-warn/15 text-warn";
 
 export default function Terminal() {
-  const [view, setView] = useState<View>("plan");
+  const [view, setView] = useState<View>("home");
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [pending, setPending] = useState(0);
   const [status, setStatus] = useState<Status | null>(null);
@@ -84,6 +95,10 @@ export default function Terminal() {
     return () => clearInterval(id);
   }, [refresh]);
 
+  // First visit in this browser: start with the wizard.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (!wizardDone()) setView("wizard"); }, []);
+
   const run = async (key: string, fn: () => Promise<unknown>, ok?: (r: any) => string) => {
     setBusy(key);
     try {
@@ -100,27 +115,44 @@ export default function Terminal() {
 
   const openStock = (t: string) => { setTicker(t); setView("stock"); };
   const shariah = status?.shariah ?? true;
-  const NAV = shariah ? [...PLAN_NAV, ...BASE_NAV.filter((n) => n.id !== "signals" || (status?.limits.swing_allocation_pct ?? 0) > 0)] : BASE_NAV;
-  const current: View = !shariah && ["plan", "proposals", "journal"].includes(view) ? "overview" : view;
+  const current: View = !shariah && SHARIAH_ONLY.includes(view) ? "overview" : view;
+  const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((n) =>
+    shariah ? n.id !== "signals" || (status?.limits.swing_allocation_pct ?? 0) > 0 : !SHARIAH_ONLY.includes(n.id)) })).filter((g) => g.items.length);
+  const badge = (n: number) => n > 0 && <span className="num ml-auto rounded-full bg-warn/20 px-1.5 text-[11px] font-semibold text-warn">{n}</span>;
+  const navItem = (n: NavItem) => (
+    <button key={n.id} onClick={() => setView(n.id)} aria-current={current === n.id ? "page" : undefined}
+      className={`mb-0.5 flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm ${current === n.id ? "bg-panel-2 font-semibold text-text" : "text-muted hover:text-text"}`}>
+      <n.icon className="h-4 w-4" />{n.label}{n.id === "proposals" && badge(pending)}
+    </button>
+  );
   const job = (name: string, label: string) => (
     <Btn busy={busy === name} onClick={() => run(name, () => post<{ report: string }>(`/jobs/${name}`), (r) => r.report.split("\n")[0])}>{label}</Btn>
   );
 
   return (
     <div className="flex min-h-screen">
-      <nav className="sticky top-0 hidden h-screen w-52 shrink-0 flex-col border-r border-border bg-panel p-3 md:flex">
+      <nav className="sticky top-0 hidden h-screen w-52 shrink-0 flex-col overflow-y-auto border-r border-border bg-panel p-3 md:flex">
         <div className="mb-6 px-2 pt-1">
           <div className="text-lg font-bold tracking-tight"><span className="text-accent">IDX</span> Agent</div>
           <div className="text-xs text-muted">{shariah ? "Shariah DCA · paper · BEI" : "Paper trading · BEI"}</div>
         </div>
-        {NAV.map((n) => (
-          <button key={n.id} onClick={() => setView(n.id)}
-            className={`mb-0.5 flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm ${current === n.id ? "bg-panel-2 font-semibold text-text" : "text-muted hover:text-text"}`}>
-            <n.icon className="h-4 w-4" />{n.label}
-            {n.id === "proposals" && pending > 0 && <span className="num ml-auto rounded-full bg-warn/20 px-1.5 text-[11px] font-semibold text-warn">{pending}</span>}
-          </button>
-        ))}
-        <div className="mt-auto space-y-1.5 px-2 text-xs text-muted">
+        {shariah && navItem(HOME)}
+        {groups.map((g) => {
+          const active = g.items.some((n) => n.id === current);
+          const open = active || openGroup === g.label;
+          return (
+            <div key={g.label}>
+              <button aria-expanded={open} onClick={() => setOpenGroup(openGroup === g.label ? null : g.label)}
+                className="mt-1 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm font-medium hover:bg-panel-2">
+                {g.label}{!open && g.items.some((n) => n.id === "proposals") && badge(pending)}
+                <ChevronDown className={`h-4 w-4 text-muted ${!open && pending > 0 && g.label === "Strategy" ? "" : "ml-auto"} ${open ? "" : "-rotate-90"}`} />
+              </button>
+              {open && <div className="pl-2">{g.items.map(navItem)}</div>}
+            </div>
+          );
+        })}
+        <div className="mt-3 border-t border-border pt-3">{FOOT.map(navItem)}</div>
+        <div className="mt-auto space-y-1.5 px-2 pt-4 text-xs text-muted">
           <Dot on={!!status?.market_open} label={status?.market_open ? "Market open" : "Market closed"} />
           <Dot on={!!status?.agent_enabled} label={status?.agent_enabled ? `AI · ${status.llm?.provider ?? "anthropic"} · ${status.model}` : "AI off (no API key)"} />
           <Dot on={!!status?.telegram_enabled} label={status?.telegram_enabled ? "Telegram on" : "Telegram off"} />
@@ -132,13 +164,17 @@ export default function Terminal() {
 
       <main className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-border bg-bg/90 px-4 py-3 backdrop-blur md:px-6">
-          <div className="flex gap-1 overflow-x-auto md:hidden">
-            {NAV.map((n) => (
-              <button key={n.id} onClick={() => setView(n.id)} className={`rounded-md p-2 ${current === n.id ? "bg-panel-2" : "text-muted"}`} title={n.label}>
-                <n.icon className="h-4 w-4" />
-              </button>
+          <select aria-label="Page" value={current} onChange={(e) => setView(e.target.value as View)}
+            className="w-full rounded-md border border-border bg-panel px-2 py-2 text-sm font-medium md:hidden">
+            {shariah && <option value="home">Home</option>}
+            {current === "wizard" && <option value="wizard">Introduction</option>}
+            {groups.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.items.map((n) => <option key={n.id} value={n.id}>{n.label}{n.id === "proposals" && pending > 0 ? ` (${pending})` : ""}</option>)}
+              </optgroup>
             ))}
-          </div>
+            {FOOT.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+          </select>
           <form className="flex items-center gap-1.5 rounded-md border border-border bg-panel px-2" onSubmit={(e) => {
             e.preventDefault();
             const t = String(new FormData(e.currentTarget).get("q") ?? "").trim().toUpperCase();
@@ -180,6 +216,8 @@ export default function Terminal() {
         {error && <div className="mx-4 mt-4 rounded-md border border-down/40 bg-down/10 px-4 py-3 text-sm text-down md:mx-6">{error}</div>}
 
         <div className="space-y-4 p-4 md:p-6">
+          {current === "home" && <HomeView tick={tick} go={setView} />}
+          {current === "wizard" && <WizardView tick={tick} go={setView} onImported={refresh} />}
           {current === "plan" && <PlanView tick={tick} run={run} busy={busy} openStock={openStock} />}
           {current === "proposals" && <ProposalsView tick={tick} run={run} busy={busy} openStock={openStock} />}
           {current === "journal" && <JournalView tick={tick} run={run} busy={busy} />}

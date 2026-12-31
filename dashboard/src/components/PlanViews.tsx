@@ -16,7 +16,7 @@ const BUCKET_COLOR: Record<string, string> = {
   reserve: "#7a8699", cash: "#4a5466", swing: "#e5675d",
 };
 
-function useLoad<T>(path: string, tick: number): [T | null, string | null] {
+export function useLoad<T>(path: string, tick: number): [T | null, string | null] {
   const [data, setData] = useState<T | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
