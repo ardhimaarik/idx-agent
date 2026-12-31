@@ -207,6 +207,7 @@ as Tailscale. The scheduler uses Jakarta time whatever the Pi's own clock zone i
 |---|---|
 | Mon–Fri 08:30 | Daily brief, plus Claude's pre-market brief if an API key is set |
 | Mon–Fri 16:20 | Exit checks → reserve check → monthly DCA (if in the window) → dividends/splits → equity snapshot → brief |
+| Mon–Fri 17:00 | News brief in Indonesian: world, Indonesia, markets, sectors, every stock that passed the screen or that you hold or watch, and your steps for the next trading day. Numbers and steps are computed; AI only summarises the news. Also on demand with `/news` |
 | Monday 07:00 | DES sync from OJK (alerts only on change or failure) |
 | Monday 07:30 | Weekly 5-minute review |
 | Saturday 10:00 | Research refresh (up to 3 stale holdings) |
@@ -221,7 +222,7 @@ Exchange holidays are skipped: the close jobs don't run on days with no IHSG bar
 
 - 1 lot = 100 shares
 - Tick sizes by price band: 1 / 2 / 5 / 10 / 25
-- Auto-rejection: ARA tiered 35% / 25% / 20%; ARB set by `ARB_PCT`
+- Auto-rejection: ARA tiered 35% / 25% / 20%; ARB 7% (reported to apply until 30 June 2027), set by `ARB_PCT`
 - Fees: buy 0.15%, sell 0.25%; fills use the latest close, about 15 minutes delayed
 
 ## AI research agent
@@ -254,7 +255,7 @@ Easiest: dashboard **Settings → Telegram bot** (paste the token, then click **
 Commands:
 - **Plan:** `/plan /proposals /approveall BATCH /dca /reserve /review /dessync`
 - **Journal:** `/thesis TLKM … /sellintent TLKM … /journal [TICKER]`
-- **Portfolio and research:** `/pf /brief /research TLKM /analyze BBCA /buy TLKM 5 /sell TLKM [lots] [TRIGGER] /watch ASII /autopilot on|off /profile shariah|legacy`
+- **Portfolio and research:** `/pf /brief /news /research TLKM /analyze BBCA /buy TLKM 5 /sell TLKM [lots] [TRIGGER] /watch ASII /autopilot on|off /profile shariah|legacy`
 
 `/proposals` shows Approve / Reject buttons.
 

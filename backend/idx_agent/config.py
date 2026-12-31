@@ -29,7 +29,8 @@ class Settings(BaseSettings):
 
     # --- IDX auto-rejection. ARA is tiered by price; ARB is configurable
     #     because IDX has changed it several times (symmetric vs flat %).
-    arb_pct: float | None = 15.0  # None => symmetric with ARA tiers
+    #     7% until 30 June 2027 (IDX decision Kep-00186/BEI/12-2026, as reported by the press).
+    arb_pct: float | None = 7.0  # None => symmetric with ARA tiers
 
     # --- portfolio construction (mix: long-term core + swing)
     core_allocation_pct: float = 60.0  # legacy profile: % of equity targeted for core holdings

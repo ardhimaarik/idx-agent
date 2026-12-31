@@ -16,7 +16,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import NetworkError
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
 
-from . import agent, broker, dca, engine, plan, proposals, reserve
+from . import agent, broker, dca, engine, news_brief, plan, proposals, reserve
 from .config import get_settings
 from .db import Signal, WatchItem, journal, session
 
@@ -35,6 +35,7 @@ HELP = """IDX paper-trading agent 🇮🇩 (Shariah DCA plan)
 /dessync — check OJK for a new Shariah list now (also runs every Monday)
 /pf — portfolio
 /brief — daily brief
+/news — news on your stocks, sectors and the market (also sent at 17:00)
 /signals — open setups (with approve buttons)
 /scan — run swing scan now
 /rebalance — run core rebalance now
@@ -68,9 +69,19 @@ async def _run(fn, *args, **kw):
     return await asyncio.to_thread(fn, *args, **kw)
 
 
+def _parts(text: str, size: int = 3900) -> list[str]:
+    """Telegram allows 4096 characters per message: split between lines, never inside one unless it is too long itself."""
+    out = []
+    while len(text) > size:
+        cut = max(text.rfind("\n\n", 0, size), 0) or max(text.rfind("\n", 0, size), 0) or size
+        out.append(text[:cut])
+        text = text[cut:].lstrip("\n")
+    return [*out, text]
+
+
 async def _reply_long(update: Update, text: str):
-    for i in range(0, len(text), 3900):
-        await update.effective_message.reply_text(text[i:i + 3900])
+    for part in _parts(text):
+        await update.effective_message.reply_text(part)
 
 
 _last_error: str | None = None
@@ -122,6 +133,10 @@ async def cmd_pf(update: Update, ctx):
 async def cmd_brief(update: Update, ctx):
     if await _guard(update):
         await update.message.reply_text(await _run(engine.daily_brief))
+
+
+async def cmd_news(update: Update, ctx):
+    await _job(update, news_brief.run, wait="Mengumpulkan berita… (1-3 menit)")
 
 
 async def cmd_scan(update: Update, ctx):
@@ -412,8 +427,12 @@ def _send(text: str) -> None:
     cid = get_settings().telegram_chat_id
     if not (_app and _loop and cid):
         return
-    for i in range(0, len(text), 3900):
-        asyncio.run_coroutine_threadsafe(_app.bot.send_message(chat_id=cid, text=text[i:i + 3900]), _loop)
+
+    async def send():
+        for part in _parts(text):  # one after the other, so the parts arrive in order
+            await _app.bot.send_message(chat_id=cid, text=part)
+
+    asyncio.run_coroutine_threadsafe(send(), _loop)
 
 
 async def start() -> Application | None:
@@ -424,7 +443,7 @@ async def start() -> Application | None:
         return None
     _loop = asyncio.get_running_loop()
     _app = Application.builder().token(token).build()
-    for name, fn in [("start", cmd_start), ("help", cmd_start), ("pf", cmd_pf), ("brief", cmd_brief),
+    for name, fn in [("start", cmd_start), ("help", cmd_start), ("pf", cmd_pf), ("brief", cmd_brief), ("news", cmd_news),
                      ("scan", cmd_scan), ("rebalance", cmd_rebalance), ("signals", cmd_signals),
                      ("buy", cmd_buy), ("sell", cmd_sell), ("research", cmd_research), ("watch", cmd_watch),
                      ("unwatch", cmd_unwatch), ("watchlist", cmd_watchlist), ("autopilot", cmd_autopilot),

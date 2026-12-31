@@ -363,13 +363,15 @@ def _quota_ok() -> bool:
 
 
 def run(prompt: str, *, ticker: str = "GENERAL", kind: str = "deep", allow_trades: bool = True,
-        mode: str = "plan") -> Research:
-    """Run the analyst on a prompt; stores and returns the report."""
+        mode: str = "plan", system_prompt: str = "") -> Research:
+    """Run the analyst on a prompt; stores and returns the report. system_prompt: a task that only gets web search."""
     cfg = get_settings()
     if kind == "deep" and not _quota_ok():
         raise AgentUnavailable(f"Daily research limit reached ({cfg.agent_daily_research_limit}). "
                                "Raise AGENT_DAILY_RESEARCH_LIMIT to allow more.")
-    if mode == "neutral":
+    if system_prompt:
+        base, system = [WEB_SEARCH], system_prompt
+    elif mode == "neutral":
         base, system, allow_trades = TOOLS, SYSTEM_NEUTRAL, False
     else:
         base, system = (TOOLS_SHARIAH, SYSTEM_SHARIAH) if cfg.shariah else (TOOLS, SYSTEM)
@@ -410,7 +412,8 @@ def run(prompt: str, *, ticker: str = "GENERAL", kind: str = "deep", allow_trade
     if final.stop_reason == "refusal":
         text = "The model declined this request."
     else:
-        text = "\n".join(b.text for b in final.content if b.type == "text").strip()
+        # with web search, citations split one sentence over several blocks
+        text = ("" if system_prompt else "\n").join(b.text for b in final.content if b.type == "text").strip()
         if final.stop_reason == "max_tokens":
             text += "\n\n_(truncated)_"
     text, fields = parse_summary(text)
@@ -453,6 +456,21 @@ def market_brief() -> Research:
                "USD/IDR, BI rate), sector rotation, and review each open position in my portfolio (hold/trim/exit "
                "with reason). Keep it under 400 words. Do not propose new trades.",
                ticker="MARKET", kind="brief", allow_trades=False)
+
+
+def news(system_prompt: str, material: str) -> Research:
+    """The evening news summary (news_brief.py): web search only, no portfolio and no trade tools."""
+    row = run(material, ticker="MARKET", kind="news", system_prompt=system_prompt)
+    m = re.search(r"<laporan>(.*?)(</laporan>|$)", row.content, re.S)
+    if not m or not m.group(1).strip():
+        raise AgentUnavailable("the model returned no report")
+    with session() as s:  # keep only the report, without the model's remarks around it
+        row = s.get(Research, row.id)
+        row.content = m.group(1).strip()
+        s.add(row)
+        s.commit()
+        s.refresh(row)
+    return row
 
 
 def enabled() -> bool:

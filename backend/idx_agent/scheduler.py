@@ -7,7 +7,7 @@ import logging
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from . import agent, corporate_actions, data, dca, des_sync, engine, intraday, plan, research_refresh, reserve, screener
+from . import agent, corporate_actions, data, dca, des_sync, engine, intraday, news_brief, plan, research_refresh, reserve, screener
 from .config import get_settings
 from .db import add_alert, now_wib
 
@@ -73,6 +73,11 @@ def job_close():
     engine.notify(engine.daily_brief())
 
 
+def job_news():
+    """17:00: news and numbers on every monitored stock, and the steps for the next trading day. Also on holidays."""
+    _report("news", news_brief.run)
+
+
 def job_weekly_review():
     if get_settings().shariah:
         _report("weekly_review", plan.weekly_review)
@@ -114,6 +119,7 @@ def start() -> BackgroundScheduler:
     sched.add_job(job_premarket, CronTrigger(day_of_week=weekdays, hour=8, minute=30, timezone=TZ), id="premarket")
     sched.add_job(job_intraday, CronTrigger(day_of_week=weekdays, hour="9-15", minute="*/15", timezone=TZ), id="intraday")
     sched.add_job(job_close, CronTrigger(day_of_week=weekdays, hour=16, minute=20, timezone=TZ), id="close")
+    sched.add_job(job_news, CronTrigger(day_of_week=weekdays, hour=17, minute=0, timezone=TZ), id="news")
     # Monday 07:00, before the weekly review, so the review already reflects any DES change
     sched.add_job(job_des_sync, CronTrigger(day_of_week="mon", hour=7, minute=0, timezone=TZ), id="des_sync")
     # first Monday of June / December, after the weekly DES sync has picked up the new list

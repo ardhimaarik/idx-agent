@@ -49,7 +49,7 @@ def ara_pct(prev_close: float) -> float:
     return 20.0
 
 
-def price_limits(prev_close: float, arb_pct: float | None = 15.0) -> tuple[int, int]:
+def price_limits(prev_close: float, arb_pct: float | None = 7.0) -> tuple[int, int]:
     """Return (lower, upper) allowed prices for the day."""
     up = ara_pct(prev_close)
     down = up if arb_pct is None else arb_pct
@@ -78,7 +78,7 @@ def is_market_open(now: datetime | None = None) -> bool:
 
 def to_yahoo(ticker: str) -> str:
     t = ticker.upper().strip()
-    if t.startswith("^"):
+    if t.startswith("^") or "=" in t:  # index, currency or commodity
         return t
     return t if t.endswith(".JK") else f"{t}.JK"
 
