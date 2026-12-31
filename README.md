@@ -78,6 +78,8 @@ cd ../dashboard && npm install && npm run dev   # http://localhost:3000
 
 Run `idx-agent` commands from `backend/` (or use `uv run --directory backend idx-agent …` from the repo root).
 
+**About you.** The introduction asks when you need the money, about an emergency fund and debt (warnings only), how much you invest, how you would react to a 30% fall, whether stocks must be Shariah-compliant, and sectors to avoid. Stocks are then left out of the plan (never rescored) when one lot costs more than a quarter of the monthly amount, when you avoid the sector, or, if you would sell after a fall, when net debt/EBITDA is above 1.5×; that answer also limits commodity stocks to 1. The stricter Shariah option leaves out non-banks whose total debt is above 30% of market value (the AAOIFI limit; an estimate, since Yahoo doesn't separate Shariah financing). With "non-Shariah is fine" the screen also covers the ~245 IDX stocks outside the DES (list from Yahoo), and the guards let the plan buy the ones it looked at. Without that answer only DES stocks can be bought; switching back proposes selling the others. One app has one plan, so the answers apply to everyone using it.
+
 **Simulation money.** Settings → Simulation money sets the starting balance and the monthly amount (they override `STARTING_CASH` and `MONTHLY_CONTRIBUTION` in `.env`). Once the account is in use, a new starting balance waits for the next reset.
 
 **Keys and Telegram from the dashboard.** Open **Settings** in the sidebar:

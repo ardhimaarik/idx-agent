@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
-import { num, when, type Pillar, type Plan, type Screen } from "@/lib/api";
+import { num, when, type Pillar, type Plan, type Screen, type Skip } from "@/lib/api";
 import type { Lang } from "./lang";
+import { SKIP } from "./Ranking";
 import { Btn } from "./ui";
 
 const STEP_MS = 1300;
@@ -23,11 +24,15 @@ export function ScreenFunnel({ screen, plan, lang, played, onDone }: {
   const W = screen.scoring.weights, total = Object.values(W).reduce((x, y) => x + y, 0);
   const share = (p: Pillar) => num(screen.pillars[p].reduce((x, k) => x + W[k], 0) / total * 100, 0);
 
+  const passed = r.rows.filter((x) => !x.fails.length), unfit = passed.filter((x) => x.skips?.length), fit = passed.length - unfit.length;
+  const reasons = (Object.keys(SKIP) as Skip[]).map((k) => [unfit.filter((x) => x.skips!.includes(k)).length, SKIP[k][lang]] as const)
+    .filter(([c]) => c > 0).map(([c, why]) => `${c} (${why})`).join(", ");
+
   const stages: Stage[] = [
     { title: t("Every company on the exchange", "Semua perusahaan di bursa"), count: `${IDX_LISTED}+`, bar: IDX_LISTED,
       text: t("The starting point: all stocks listed on IDX.", "Titik awal: semua saham yang tercatat di BEI.") },
-    { title: t("Is it Shariah?", "Apakah syariah?"), count: num(r.des_count), bar: r.des_count,
-      text: t("Only stocks on OJK's official Shariah list (DES) stay.", "Hanya saham di daftar syariah resmi OJK (DES) yang lanjut.") },
+    { title: t("Is it Shariah?", "Apakah syariah?"), ...(r.pool === "any" ? { count: num(r.listed), bar: r.listed } : { count: num(r.des_count), bar: r.des_count }),
+      text: r.pool === "any" ? t(`You chose to allow non-Shariah stocks, so the ${num(r.listed! - r.des_count)} stocks outside the DES are screened too.`, `Anda memilih nonsyariah tidak masalah, jadi ${num(r.listed! - r.des_count)} saham di luar DES ikut disaring.`) : t("Only stocks on OJK's official Shariah list (DES) stay.", "Hanya saham di daftar syariah resmi OJK (DES) yang lanjut.") },
     { title: t("What is the goal?", "Apa tujuannya?"),
       text: t("Your plan: invest for 15–20 years and sit through drops of 30–40%. So the next checks look for lasting businesses, not quick price moves. Money you need within about 5 years doesn't belong here.",
         "Rencana Anda: investasi 15–20 tahun dan tahan saat turun 30–40%. Jadi pengecekan berikutnya mencari bisnis yang awet, bukan gerak harga cepat. Uang yang dibutuhkan dalam sekitar 5 tahun tidak cocok di sini.") },
@@ -48,9 +53,12 @@ export function ScreenFunnel({ screen, plan, lang, played, onDone }: {
     { title: t("Ranking 1: how good is each company?", "Ranking 1: seberapa bagus tiap perusahaan?"), count: num(at("value").left),
       text: t(`Every stock left gets a score out of 100: moat ${share("moat")}%, financial health ${share("health")}%, valuation ${share("value")}%. All of them are listed below.`,
         `Semua saham yang tersisa diberi skor maksimal 100: moat ${share("moat")}%, kesehatan keuangan ${share("health")}%, valuasi ${share("value")}%. Semuanya tampil di bawah.`) },
+    ...(screen.investor ? [{ title: t("Does it fit you?", "Cocok untuk Anda?"), count: num(fit), bar: fit,
+      text: unfit.length ? t(`Left out because of your answers: ${reasons}. They keep their score but can't enter the plan.`, `Dilewati karena jawaban Anda: ${reasons}. Skornya tetap ada, tapi tidak bisa masuk rencana.`)
+        : t("Nothing had to be left out because of your answers.", "Tidak ada yang perlu dilewati karena jawaban Anda.") }] : []),
     { title: t("Ranking 2: together with what you own", "Ranking 2: digabung dengan saham Anda"), count: num(model.length), bar: model.length,
-      text: t(`Next, stocks you already hold get ${screen.scoring.own_bonus} points. The top 12 become the plan, with at most 2 per sector and 3 commodity stocks, so one bad industry can't sink it.`,
-        `Berikutnya, saham yang sudah Anda pegang mendapat ${screen.scoring.own_bonus} poin. 12 teratas menjadi rencana, maksimal 2 per sektor dan 3 saham komoditas, supaya satu industri yang jatuh tidak menenggelamkannya.`) },
+      text: t(`Next, stocks you already hold get ${screen.scoring.own_bonus} points. The top 12 become the plan, with at most 2 per sector and ${screen.max_commodity} commodity ${screen.max_commodity === 1 ? "stock" : "stocks"}, so one bad industry can't sink it.`,
+        `Berikutnya, saham yang sudah Anda pegang mendapat ${screen.scoring.own_bonus} poin. 12 teratas menjadi rencana, maksimal 2 per sektor dan ${screen.max_commodity} saham komoditas, supaya satu industri yang jatuh tidak menenggelamkannya.`) },
     { title: t("Guardrails on every order", "Pagar pengaman di setiap order"),
       text: t(`At most ${L.max_stock_cost_pct}% in one stock and ${L.max_sector_pct}% in one sector, ${L.sell_cooldown_days} days to think before selling, and ${plan.autopilot ? "auto-approve is on, so orders in the simulation run without asking you" : "nothing happens until you approve it"}.`,
         `Maksimal ${L.max_stock_cost_pct}% di satu saham dan ${L.max_sector_pct}% di satu sektor, ${L.sell_cooldown_days} hari berpikir sebelum menjual, dan ${plan.autopilot ? "auto-approve sedang menyala, jadi order simulasi jalan tanpa bertanya" : "tidak ada yang terjadi sebelum Anda setujui"}.`) },
@@ -60,8 +68,7 @@ export function ScreenFunnel({ screen, plan, lang, played, onDone }: {
   const [n, setN] = useState(played ? count : 0); // stages finished
   useEffect(() => {
     if (n >= count) { onDone(); return; }
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const id = setTimeout(() => setN(still ? count : n + 1), still ? 0 : STEP_MS);
+    const id = setTimeout(() => setN(n + 1), STEP_MS); // also with "reduce motion": the steps appear, only the sliding and fading is off
     return () => clearTimeout(id);
   }, [n, count, onDone]);
 

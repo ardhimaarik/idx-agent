@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from contextlib import asynccontextmanager
+from typing import Literal
 
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -128,7 +129,9 @@ def screen_last():
     return {"running": screener._running.locked(), "result": result,
             "funnel": screener.funnel(result["rows"]) if result else None,
             "plan": shariah.plan(), "scoring": picker.config(), "defaults": picker.DEFAULTS,
-            "pillars": picker.PILLARS}
+            "pillars": picker.PILLARS, "investor": picker.investor(),
+            "max_commodity": picker.max_commodity(picker.investor()),
+            "missing_pool": screener.missing_pool()}
 
 
 @app.post("/api/screen/run")
@@ -302,11 +305,51 @@ def paper_money():
     return broker.paper_money()
 
 
-@app.put("/api/paper")
-def paper_money_save(body: PaperIn):
+def _save_paper(body: PaperIn, answers: dict | None, fresh: bool = False) -> None:
+    """Money and answers together decide which stocks fit, so they are saved, tried and undone together."""
     if not body.starting_cash and not body.monthly_contribution:
         raise HTTPException(400, "Set a starting balance or a monthly amount; with both at 0 there is nothing to invest")
-    return broker.set_paper_money(body.starting_cash, body.monthly_contribution)
+    old, money = picker.investor(), broker.paper_money()
+    try:
+        broker.set_paper_money(body.starting_cash, body.monthly_contribution)
+        picker.save_investor(answers)
+        screener.rescore(fresh)
+    except ValueError as e:
+        broker.set_paper_money(money["starting_cash"], money["monthly_contribution"])
+        picker.save_investor(old)
+        raise HTTPException(400, str(e)) from e
+
+
+@app.put("/api/paper")
+def paper_money_save(body: PaperIn):
+    _save_paper(body, picker.investor())
+    return broker.paper_money()
+
+
+class InvestorIn(PaperIn):
+    horizon: Literal["short", "mid", "long"]
+    emergency: bool
+    debt: bool
+    drop: Literal["sell", "hold", "buy"]
+    avoid: list[str] = Field(max_length=20)
+    shariah: Literal["any", "des", "strict"]
+
+
+@app.get("/api/investor")
+def investor():
+    return {"answers": picker.investor(), **broker.paper_money()}
+
+
+@app.put("/api/investor")
+def investor_save(body: InvestorIn):
+    """The "About you" form: sets the simulation's money and chooses the plan again from stocks that fit the answers."""
+    old, new = picker.investor(), body.model_dump(exclude={"starting_cash", "monthly_contribution"})
+    # only answers that change the choice may reshuffle the plan; sending the same form again must not
+    choice = [(picker.max_commodity(a), sorted(a["avoid"]) if a else [], a["shariah"] if a else "des") for a in (old, new)]
+    _save_paper(body, new, fresh=choice[0] != choice[1])
+    if screener.missing_pool():
+        screener.run_background(fresh=True)
+    return investor()
 
 
 @app.get("/api/portfolio")

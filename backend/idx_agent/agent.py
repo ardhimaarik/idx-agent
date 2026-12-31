@@ -373,6 +373,8 @@ def run(prompt: str, *, ticker: str = "GENERAL", kind: str = "deep", allow_trade
         base, system, allow_trades = TOOLS, SYSTEM_NEUTRAL, False
     else:
         base, system = (TOOLS_SHARIAH, SYSTEM_SHARIAH) if cfg.shariah else (TOOLS, SYSTEM)
+    if system is SYSTEM_SHARIAH and shariah.any_allowed():
+        system += "\nThe user now also allows stocks outside the DES. Ignore the DES-only rule and the DES exit above, but state each stock's Shariah status."
     tools = base if allow_trades else [t for t in base if t not in TRADE_TOOLS]
     llm = _llm()
     kw = llm.request_kwargs(cfg.claude_effort, cfg.agent_web_search)

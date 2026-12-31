@@ -286,6 +286,10 @@ months). It applies the owner's rule; the test neither confirms nor rejects it.
 
 All can be changed on the Screener page, under "Scoring weights". These results only hold for the defaults.
 
+The "About you" form only leaves stocks out; it never changes the scores, because these tests say nothing about weights per
+type of investor. Its limits (a quarter of the monthly amount per lot, 1.5x debt, 1 commodity stock) are judgement.
+Stocks outside the DES use the same weights, but were not part of any test here.
+
 ### Limits of these tests
 - Entry months overlap: 26 six-month windows cover little more than two years, about five independent periods, and IHSG
   mostly fell. That favours cheap dividend payers. Few stocks lie behind each signal, so the ranges above are too narrow.

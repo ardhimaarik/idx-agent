@@ -1,25 +1,26 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { Check } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Check, LoaderCircle } from "lucide-react";
 import { rp, type Actions, type BibitSummary, type Home, type Plan, type Screen } from "@/lib/api";
 import { Uploader } from "./BibitView";
 import { NextSteps } from "./HomeView";
 import { LangToggle, useLang } from "./lang";
 import { useLoad } from "./PlanViews";
 import { ActionTable, RankingTable } from "./Ranking";
+import { InvestorForm, InvestorWarnings } from "./InvestorForm";
 import { ScreenFunnel } from "./ScreenFunnel";
 import type { View } from "./Terminal";
 import { Btn, Panel } from "./ui";
 
-const DONE = "wizard-done-2"; // raise the number when the steps change, so everyone sees the new version once
+const DONE = "wizard-done-3"; // raise the number when the steps change, so everyone sees the new version once
 export function wizardDone(): boolean {
   try { return localStorage.getItem(DONE) === "1"; } catch { return true; /* no storage: don't show it every time */ }
 }
 
 type T = (en: string, id: string) => string;
 type Who = "new" | "bibit";
-type StepId = "start" | "how" | "import" | "why" | "plan" | "actions";
+type StepId = "start" | "how" | "you" | "import" | "why" | "plan" | "actions";
 
 export function WizardView({ tick, at, go, onImported }: { tick: number; at: number; go: (page: View | `wizard/${number}`) => void; onImported: () => void }) {
   const [lang, choose] = useLang();
@@ -29,12 +30,20 @@ export function WizardView({ tick, at, go, onImported }: { tick: number; at: num
   const funnelDone = useCallback(() => setPlayed(true), []);
   const [plan] = useLoad<Plan>("/plan", tick);
   const [bibit] = useLoad<BibitSummary>("/bibit", tick);
-  const [screen] = useLoad<Screen>("/screen", tick);
+  const [poll, setPoll] = useState(0);
+  const [screen] = useLoad<Screen>("/screen", tick + poll);
+  const running = screen?.running ?? false;
+  useEffect(() => { // a new screen takes a few minutes: look again until it is done, then load everything that depends on it
+    if (!running) return;
+    const id = setInterval(() => setPoll((n) => n + 1), 5000);
+    return () => { clearInterval(id); onImported(); };
+  }, [running, onImported]);
   const [actions] = useLoad<Actions>("/actions", tick);
   const [home] = useLoad<Home>("/home", tick);
 
   const steps: [StepId, string][] = [
     ["start", t("Start", "Mulai")], ["how", t("How it works", "Cara kerja")],
+    ["you", t("About you", "Data Anda")],
     ["why", t("Screening", "Penyaringan")],
     ...(who === "bibit" ? [["import", t("Your portfolio", "Portofolio Anda")] as [StepId, string]] : []),
     ["plan", t("Your plan", "Rencana Anda")], ["actions", t("What to do", "Tindakan")],
@@ -47,6 +56,7 @@ export function WizardView({ tick, at, go, onImported }: { tick: number; at: num
   const title: Record<StepId, string> = {
     start: t("Welcome. Let's set you up in about five minutes.", "Selamat datang. Mari mulai, sekitar lima menit."),
     how: t("One simple routine, repeated every month", "Satu rutinitas sederhana, diulang tiap bulan"),
+    you: t("A few questions about you", "Beberapa pertanyaan tentang Anda"),
     import: t("Bring in what you already own", "Masukkan saham yang sudah Anda punya"),
     why: t("From every listed company to a ranking", "Dari semua perusahaan di bursa sampai jadi peringkat"),
     plan: t("Your plan, and what to do with each stock", "Rencana Anda, dan sinyal untuk tiap saham"),
@@ -110,6 +120,9 @@ export function WizardView({ tick, at, go, onImported }: { tick: number; at: num
         </div>
       )}
 
+      {step === "you" && <InvestorForm lang={lang} onBack={() => move(i - 1)} onSkip={() => move(i + 1)}
+        onSaved={() => { setPlayed(false); onImported(); move(i + 1); }} />}
+
       {step === "import" && (
         <div className="space-y-4">
           {bibit && !bibit.empty && (
@@ -123,7 +136,12 @@ export function WizardView({ tick, at, go, onImported }: { tick: number; at: num
         </div>
       )}
 
-      {step === "why" && (screen && plan ? (
+      {step === "why" && running && (
+        <p role="status" className="flex max-w-prose items-start gap-3 text-sm"><LoaderCircle className="mt-0.5 h-5 w-5 shrink-0 animate-spin text-accent" />
+          {t("Screening the stocks with your answers. This takes a few minutes; you can leave this page open or come back later.", "Sedang menyaring saham dengan jawaban Anda. Butuh beberapa menit; halaman ini boleh dibiarkan terbuka atau ditinggal dulu.")}</p>)}
+      {step === "why" && !running && screen?.missing_pool && (
+        <p className="max-w-prose rounded-md border border-warn/40 bg-warn/10 p-3 text-sm">{t("Non-Shariah stocks aren't in this result yet, because the last screen couldn't include them. Run it again on the Screener page.", "Saham nonsyariah belum ada di hasil ini, karena penyaringan terakhir belum bisa memasukkannya. Jalankan lagi di halaman Screener.")}</p>)}
+      {step === "why" && !running && (screen && plan ? (
         <div className="space-y-6">
           {screen.funnel && <ScreenFunnel screen={screen} plan={plan} lang={lang} played={played} onDone={funnelDone} />}
           {!screen.result && <p className="text-sm">{t("The screener builds the ranking. Start it from the Screener page; it takes a few minutes.", "Screener yang membentuk peringkatnya. Mulai dari halaman Screener; butuh beberapa menit.")}</p>}
@@ -140,6 +158,7 @@ export function WizardView({ tick, at, go, onImported }: { tick: number; at: num
             ? t(`This is ranking 2: ${100 - screen.scoring.own_bonus}% of the company score, plus ${screen.scoring.own_bonus} points for stocks you already own in Bibit. Percentages are shares of all your stocks.`,
               `Ini ranking 2: ${100 - screen.scoring.own_bonus}% dari skor perusahaan, ditambah ${screen.scoring.own_bonus} poin untuk saham yang sudah Anda punya di Bibit. Persentasenya adalah porsi dari seluruh saham Anda.`)
             : t("No Bibit portfolio is imported, so this is compared with the paper account and ranking 2 equals ranking 1.", "Portofolio Bibit belum diimpor, jadi ini dibandingkan dengan akun paper dan ranking 2 sama dengan ranking 1.")}</p>
+          {screen.investor && <InvestorWarnings answers={screen.investor} lang={lang} />}
           <ActionTable actions={actions} lang={lang} />
         </div>
       ) : <p className="text-sm text-muted">{t("Loading prices…", "Memuat harga…")}</p>)}
@@ -147,7 +166,7 @@ export function WizardView({ tick, at, go, onImported }: { tick: number; at: num
         ? <NextSteps home={home} lang={lang} go={leave} />
         : <p className="text-sm text-muted">{t("Checking your plan and prices…", "Mengecek rencana dan harga…")}</p>)}
 
-      {step !== "start" && (
+      {step !== "start" && step !== "you" && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
           <Btn onClick={() => move(i - 1)}>{t("Back", "Kembali")}</Btn>
           {step === "actions" ? <Btn variant="primary" onClick={() => leave("home")}>{t("Finish and open Home", "Selesai dan buka Home")}</Btn>

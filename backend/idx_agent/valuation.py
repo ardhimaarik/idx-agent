@@ -53,7 +53,8 @@ def pe_history(eps: dict[int, float], year_end_close: dict[int, float]) -> dict[
 
 def value(ticker: str) -> dict:
     """Cached 6h: statements change quarterly and the 10-year price history is slow to fetch."""
-    return data._cached(f"val:{ticker.upper()}", 6 * 3600, lambda: _value(ticker))
+    return data._cached(f"val:{ticker.upper()}:{shariah.sector_of(ticker)}", 6 * 3600, lambda: _value(ticker),
+                        ok=lambda out: "eps_ttm" in out)  # False: no statements, maybe only for now
 
 
 def _value(ticker: str) -> dict:

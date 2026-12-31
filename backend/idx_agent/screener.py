@@ -15,12 +15,13 @@ import json
 import threading
 
 from . import data, picker, shariah, valuation
-from .config import BASE_DIR
-from .db import WatchItem, now_wib, session, watchlist
+from .config import BASE_DIR, get_settings
+from .db import WatchItem, add_alert, now_wib, session, watchlist
 
 MIN_VALUE60 = 5e9  # Rp/day
 MIN_MCAP = 5e12  # Rp
 MIN_ROE = 0.10
+MIN_LISTED = 500  # fewer means Yahoo returned only part of the exchange
 MAX_ND_EBITDA = 3.0
 DES_CODES = BASE_DIR / "plan" / "des_codes.txt"
 RESULT = BASE_DIR / "data" / "screen.json"
@@ -87,36 +88,56 @@ def des_codes() -> list[str]:
     return [ln.strip() for ln in DES_CODES.read_text().splitlines() if ln.strip() and not ln.startswith("#")]
 
 
-def run() -> dict:
+def run(fresh: bool = False) -> dict:
+    """fresh: choose the plan from scratch, for when the kind of stocks allowed has changed."""
     if not _running.acquire(blocking=False):
         return {"error": "a screen is already running"}
     try:
         codes = [c for c in des_codes() if c not in shariah.BLOCKLIST]
+        des, pool = set(codes), "des"
+        if shariah.any_allowed():
+            try:
+                listed = data.listed()
+                if len(listed) < MIN_LISTED:
+                    raise ValueError(f"only {len(listed)} stocks listed")
+                codes, pool = sorted(des | set(listed)), "any"
+            except Exception as e:  # noqa: BLE001 - any Yahoo failure: a Shariah-only screen is better than none
+                add_alert(f"Could not get the list of non-Shariah stocks from Yahoo ({e}): screened the DES only.", "warn")
         hist = data.history_many(codes, period="3mo")
         value60 = {t: float((df["close"] * df["volume"]).tail(60).mean()) for t, df in hist.items()}
         liquid = sorted((t for t, v in value60.items() if v >= MIN_VALUE60), key=lambda t: -value60[t])
         uni = shariah.universe()
+        infos = {t: data.fundamentals(t) for t in liquid}
+        if sum(bool(i.get("marketCap")) for i in infos.values()) < len(liquid) / 2:
+            msg = "Yahoo returned no company data for most stocks (too many requests?): kept the previous screen. Try again later."
+            add_alert(msg, "warn")
+            return {"error": msg}
+        if pool == "any":  # before valuing them: banks are valued differently
+            shariah.save_others({t: {"name": infos[t].get("longName") or t, "sector": infos[t].get("sector") or "Unknown"}
+                                 for t in liquid if t not in des})
         rows = []
         for t in liquid:
-            info, fin, val = data.fundamentals(t), data.financials(t), valuation.value(t)
+            info, fin, val = infos[t], data.financials(t), valuation.value(t)
+            debt, mcap = fin.get("total_debt") or {}, info.get("marketCap")
             bank = "bank" in str(info.get("industry") or "").lower() or shariah.sector_of(t) == "Financials"
             row = {
-                "ticker": t, "name": info.get("longName") or (uni[t].name if t in uni else ""),
+                "ticker": t, "des": t in des, "name": info.get("longName") or (uni[t].name if t in uni else ""),
                 "sector": info.get("sector") or shariah.sector_of(t),
                 "industry": info.get("industry"), "bank": bank, "roe_avg": roe_average(fin),
                 "eps_growth": valuation.eps_cagr(fin.get("eps", {})), "market_cap": info.get("marketCap"),
                 "value60": value60[t], "roe": info.get("returnOnEquity"), "pe": val.get("pe_now"),
+                "debt_mcap": debt[max(debt)] / mcap if debt and mcap else None,
                 "nd_ebitda": val.get("nd_ebitda"), "dividend_yield": info.get("dividendYield"), "price": val.get("price"),
                 "fair": val.get("fair"), "buy_below": val.get("buy_below"), "discount_pct": val.get("discount_pct"),
                 "zone": val.get("zone"), "fails": evaluate(info, fin, val, value60[t], bank),
             }
             row["points"] = picker.points(info, fin, val, bank, row["roe_avg"], row["eps_growth"])
             rows.append(row)
-        out = {"ran_at": now_wib().isoformat(), "des_count": len(codes), "priced": len(hist), "liquid": len(liquid),
+        out = {"ran_at": now_wib().isoformat(), "des_count": len(des), "pool": pool, "listed": len(codes), "priced": len(hist), "liquid": len(liquid),
                "passed": sum(not r["fails"] for r in rows), "rows": rows, "criteria": list(picker.SCALES),
                "thresholds": {"min_value60": MIN_VALUE60, "min_mcap": MIN_MCAP, "min_roe": MIN_ROE,
                               "max_nd_ebitda": MAX_ND_EBITDA}}
-        return _finish(out)
+        return _finish(out, fresh)
     finally:
         _running.release()
 
@@ -124,13 +145,19 @@ def run() -> dict:
 def _finish(out: dict, fresh: bool = False) -> dict:
     """Score, rank, rebuild the plan, save, and update which stocks may be bought."""
     from . import bibit, exits  # local import: both import screener
+    if out.get("pool") == "any" and not shariah.any_allowed():  # the answer changed back: no new download needed
+        out["rows"] = [r for r in out["rows"] if r["des"]]
+        out |= {"pool": "des", "liquid": len(out["rows"]), "passed": sum(not r["fails"] for r in out["rows"])}
     owned = {t for t, sh in bibit.shares_held(bibit.transactions()).items() if sh > 0.5}
     picker.score_rows(out["rows"], owned, picker.config())
+    answers, monthly = picker.investor(), get_settings().monthly_contribution
+    for r in out["rows"]:
+        r["skips"] = picker.skips(r, answers, monthly)
     out["rows"] = rank(out["rows"])
     uni, watched = shariah.universe(), set(watchlist())
     if picker.rebuild(out, owned, fresh):
         for r in out["rows"]:
-            if r["ticker"] in shariah.targets() and r["ticker"] not in uni:  # from the DES list, so eligible
+            if r["ticker"] in shariah.targets() and r["ticker"] not in uni and r.get("des", True):  # from the DES list, so eligible
                 shariah.add_to_universe(r["ticker"], r["name"] or r["ticker"], r["sector"], f"{now_wib():%Y-%m-%d}")
     for r in out["rows"]:
         r["status"] = "plan" if r["ticker"] in shariah.targets() else "watchlist" if r["ticker"] in watched else ""
@@ -152,10 +179,16 @@ def rescore(fresh: bool = False) -> None:
         _running.release()
 
 
-def run_background() -> bool:
+def missing_pool() -> bool:
+    """The user allows non-Shariah stocks, but the last screen didn't look at them."""
+    out = last()
+    return bool(out) and shariah.any_allowed() and out.get("pool") != "any"
+
+
+def run_background(fresh: bool = False) -> bool:
     if _running.locked():
         return False
-    threading.Thread(target=run, daemon=True, name="screener").start()
+    threading.Thread(target=run, args=(fresh,), daemon=True, name="screener").start()
     return True
 
 
@@ -183,10 +216,11 @@ def summary(out: dict, top: int = 5) -> str:
 def watch(ticker: str) -> str:
     """Put a screened stock on the watchlist; add it to the Shariah universe CSV if it isn't there yet."""
     t = ticker.upper()
-    if t not in des_codes():
+    outside = t not in des_codes() and shariah.is_eligible(t)[0]  # allowed by the "non-Shariah is fine" answer
+    if t not in des_codes() and not outside:
         raise ValueError(f"{t} is not on the current DES list")
     added = ""
-    if t not in shariah.universe():
+    if t not in shariah.universe() and not outside:
         info = data.fundamentals(t)
         shariah.add_to_universe(t, str(info.get("longName") or t), str(info.get("sector") or "Unknown"),
                                 f"{now_wib():%Y-%m-%d}")

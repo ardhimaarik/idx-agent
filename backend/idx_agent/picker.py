@@ -19,6 +19,7 @@ import statistics
 from . import shariah
 from .config import get_settings
 from .db import Setting, add_alert, session
+from .idx_rules import LOT_SIZE
 
 PILLARS = {"moat": ("roe_avg", "margin", "roe_now", "stable", "growth"), "health": ("debt", "cash", "cover", "liquid"),
            "value": ("fair", "yield")}
@@ -46,10 +47,15 @@ DEFAULTS = {
     "gap": 15,        # an outsider must score this much more to replace a plan stock
 }
 SETTING = "scoring"
+INVESTOR = "investor"  # answers to the "About you" form of the introduction
 PLAN_SIZE = 12
 MAX_PER_SECTOR = 2
 MAX_COMMODITY = 3
 CORE_ROE = 0.15
+LOT_SHARE = 0.25          # one lot may cost at most this share of the monthly amount
+CAUTIOUS_DEBT = 1.5       # net debt / EBITDA for someone who would sell after a 30% drop (the screen allows 3)
+CAUTIOUS_COMMODITY = 1
+STRICT_DEBT = 0.30         # total debt / market cap, as in AAOIFI; the DES itself allows more debt
 # Yahoo's names: profits here follow a world price, so a stock can look cheap at the top of the cycle
 COMMODITY_SECTORS = {"Energy", "Basic Materials"}
 NOT_COMMODITY = {"Building Materials", "Specialty Chemicals"}
@@ -137,18 +143,58 @@ def is_commodity(row: dict) -> bool:
     return ind == "Farm Products" or (row["sector"] in COMMODITY_SECTORS and ind not in NOT_COMMODITY)
 
 
-def _fits(row: dict, chosen: list[dict]) -> bool:
+def investor() -> dict | None:
+    """{horizon: short|mid|long, emergency: bool, debt: bool, drop: sell|hold|buy, avoid: [sector or "commodity"],
+    shariah: any|des|strict}. "any" also screens stocks outside the DES."""
+    with session() as s:
+        row = s.get(Setting, INVESTOR)
+    return json.loads(row.value) if row else None
+
+
+def save_investor(answers: dict | None) -> None:
+    with session() as s:
+        if answers is not None:
+            s.merge(Setting(key=INVESTOR, value=json.dumps(answers)))
+        elif row := s.get(Setting, INVESTOR):
+            s.delete(row)
+        s.commit()
+
+
+def max_commodity(answers: dict | None) -> int:
+    return CAUTIOUS_COMMODITY if answers and answers["drop"] == "sell" else MAX_COMMODITY
+
+
+def skips(row: dict, answers: dict | None, monthly: float) -> list[str]:
+    """Why a healthy stock doesn't fit this investor. It keeps its score and place in ranking 1, but can't be in the plan."""
+    if not answers:
+        return []
+    out = []
+    if monthly and (row["price"] or 0) * LOT_SIZE > monthly * LOT_SHARE:
+        out.append("lot")
+    if answers["drop"] == "sell" and not row["bank"] and (row["nd_ebitda"] or 0) > CAUTIOUS_DEBT:
+        out.append("debt")
+    if answers["shariah"] == "strict" and not row["bank"]:
+        ratio = row.get("debt_mcap")
+        if ratio is None or ratio > STRICT_DEBT:  # unknown can't be called compliant
+            out.append("shariah")
+    if row["sector"] in answers["avoid"] or ("commodity" in answers["avoid"] and is_commodity(row)):
+        out.append("sector")
+    return out
+
+
+def _fits(row: dict, chosen: list[dict], commodities: int) -> bool:
     return (sum(c["sector"] == row["sector"] for c in chosen) < MAX_PER_SECTOR
-            and not (is_commodity(row) and sum(map(is_commodity, chosen)) >= MAX_COMMODITY))
+            and not (is_commodity(row) and sum(map(is_commodity, chosen)) >= commodities))
 
 
 def choose(rows: list[dict], current: list[str], cfg: dict) -> tuple[list[dict], dict[str, str]]:
     """(the plan's rows best first, {replaced ticker: its replacement}). rows need score_rows() first."""
-    passing = sorted((r for r in rows if not r["fails"] and r["score"] >= cfg["weak"]), key=lambda r: -r["final"])
+    commodities = cfg.get("max_commodity", MAX_COMMODITY)
+    passing = sorted((r for r in rows if not r["fails"] and not r.get("skips") and r["score"] >= cfg["weak"]), key=lambda r: -r["final"])
     plan = [r for r in passing if r["ticker"] in current]
     outside = [r for r in passing if r["ticker"] not in current and r["zone"] in ("buy", "fair")]
     for r in outside:
-        if len(plan) < PLAN_SIZE and _fits(r, plan):
+        if len(plan) < PLAN_SIZE and _fits(r, plan, commodities):
             plan.append(r)
     replaced = {}
     for r in outside:
@@ -156,7 +202,7 @@ def choose(rows: list[dict], current: list[str], cfg: dict) -> tuple[list[dict],
             continue
         for old in sorted((p for p in plan if p["ticker"] in current), key=lambda p: p["final"]):
             rest = [p for p in plan if p is not old]
-            if r["final"] - old["final"] >= cfg["gap"] and _fits(r, rest):
+            if r["final"] - old["final"] >= cfg["gap"] and _fits(r, rest, commodities):
                 plan = rest + [r]
                 replaced[old["ticker"]] = r["ticker"]
                 break
@@ -187,11 +233,11 @@ def rebuild(screen: dict, owned: set[str], fresh: bool = False) -> dict | None:
         add_alert(f"The screen passed fewer than {PLAN_SIZE} stocks, probably missing data: the plan was not changed.",
                   "warn")
         return None
-    cfg, limits = config(), get_settings()
+    cfg, limits = config() | {"max_commodity": max_commodity(investor())}, get_settings()
     plan, replaced = choose(rows, current, cfg)
     tickers = [p["ticker"] for p in plan]
     if not plan:
-        raise ValueError("No stock reaches the weak limit with these settings")
+        raise ValueError("No stock is left with these settings")
     pct = round(min((100 - limits.reserve_target_pct) / len(plan), limits.max_stock_cost_pct), 2)
     out = {"built_at": screen["ran_at"],
            "stocks": [{"ticker": p["ticker"], "bucket": _bucket(p), "target_pct": pct, "score": p["score"],

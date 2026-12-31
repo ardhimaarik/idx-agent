@@ -24,14 +24,18 @@ _cache: dict[str, tuple[float, object]] = {}
 _lock = Lock()
 
 
-def _cached(key: str, ttl: float, fn):
+RETRY_AFTER = 600  # seconds before a failed download is tried again
+
+
+def _cached(key: str, ttl: float, fn, ok=lambda val: True):
+    """ok(val) False: a failed download, kept only RETRY_AFTER instead of ttl."""
     with _lock:
         hit = _cache.get(key)
         if hit and time.time() - hit[0] < ttl:
             return hit[1]
     val = fn()
     with _lock:
-        _cache[key] = (time.time(), val)
+        _cache[key] = (time.time() if ok(val) else time.time() - ttl + RETRY_AFTER, val)
     return val
 
 
@@ -125,7 +129,7 @@ def fundamentals(ticker: str) -> dict:
             out["dividendYield"] = dy * 100
         return out
 
-    return _cached(f"f:{sym}", 6 * 3600, load)
+    return _cached(f"f:{sym}", 6 * 3600, load, ok=lambda out: any(v is not None for v in out.values()))
 
 
 def news(ticker_or_query: str, limit: int = 8) -> list[dict]:
@@ -146,6 +150,17 @@ def news(ticker_or_query: str, limit: int = 8) -> list[dict]:
         ]
 
     return _cached(f"n:{q}:{limit}", 1800, load)
+
+
+def listed() -> list[str]:
+    """Every stock Yahoo lists on the IDX, without ".JK"."""
+    out: list[str] = []
+    while True:
+        quotes = yf.screen(yf.EquityQuery("eq", ["exchange", "JKT"]), offset=len(out), size=250,
+                           sortField="intradaymarketcap", sortAsc=False).get("quotes", [])
+        out += [q["symbol"].removesuffix(".JK") for q in quotes]
+        if len(quotes) < 250:
+            return sorted(set(out))
 
 
 def _row(df: pd.DataFrame, *names: str) -> dict[int, float]:
@@ -202,13 +217,16 @@ def financials(ticker: str) -> dict:
             "net_income": _row(inc, "Net Income"), "equity": _row(bs, "Stockholders Equity", "Common Stock Equity"), "minority_ni": _row(inc, "Minority Interests"),
             "eps_ttm": info.get("trailingEps"), "shares_out": info.get("sharesOutstanding"),
         }
-        cur = info.get("financialCurrency") or "IDR"
+        cur = info.get("financialCurrency")
+        if not cur:  # Yahoo refused the request: reading USD statements as rupiah gives a fair value near zero
+            log.warning("financials %s: reporting currency unknown, statements not used", sym)
+            return {}
         if cur == "IDR":
             return fin
         rate = fx_to_idr(cur)
         return to_idr(fin, rate) if rate else {}
 
-    return _cached(f"fin:{sym}", 24 * 3600, load)
+    return _cached(f"fin:{sym}", 24 * 3600, load, ok=bool)
 
 
 def corporate_actions(ticker: str) -> dict[str, list[tuple[str, float]]]:

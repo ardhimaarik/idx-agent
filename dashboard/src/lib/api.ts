@@ -132,18 +132,22 @@ export type DcaBacktest = {
     late_start: Record<string, string>; no_data: string[] };
 };
 export type Criterion = "roe_avg" | "margin" | "roe_now" | "stable" | "growth" | "debt" | "cash" | "cover" | "liquid" | "fair" | "yield";
+export type Answers = { horizon: "short" | "mid" | "long"; emergency: boolean; debt: boolean; drop: "sell" | "hold" | "buy"; avoid: string[]; shariah: "any" | "des" | "strict" };
+export type Investor = { answers: Answers | null; starting_cash: number; monthly_contribution: number; started: boolean };
+/** Why a healthy stock doesn't fit the answers of the "About you" form. */
+export type Skip = "lot" | "debt" | "shariah" | "sector";
 export type Pillar = "moat" | "health" | "value";
 export type Scoring = { weights: Record<Criterion, number>; own_bonus: number; strong: number; weak: number; gap: number };
 export type ActionSignal = "sell" | "strong_buy" | "buy" | "wait" | "enough" | "hold" | "stop";
-export type Actions = { source: "bibit" | "paper" | null; rows: { ticker: string; score: number | null; final: number | null; owned: boolean; in_plan: boolean;
+export type Actions = { source: "bibit" | "paper" | null; rows: { ticker: string; score: number | null; final: number | null; owned: boolean; in_plan: boolean; des?: boolean;
   target_pct: number; held_pct: number; gap_pp: number; zone: "buy" | "fair" | "above fair" | null; signal: ActionSignal }[] };
 export type ScreenRow = {
   ticker: string; name: string; sector: string; market_cap: number | null; value60: number; roe: number | null; pe: number | null;
   nd_ebitda: number | null; dividend_yield: number | null; price: number | null; fair: number | null; buy_below: number | null;
   discount_pct: number | null; zone: "buy" | "fair" | "above fair" | null; fails: string[]; status: "plan" | "watchlist" | "";
-  score: number; final: number; owned: boolean; pillars: Record<Pillar, number | null>; points: Partial<Record<Criterion, number>>; roe_avg: number | null;
+  des?: boolean; skips?: Skip[]; score: number; final: number; owned: boolean; pillars: Record<Pillar, number | null>; points: Partial<Record<Criterion, number>>; roe_avg: number | null;
 };
-export type ScreenResult = { ran_at: string; des_count: number; priced: number; liquid: number; passed: number; rows: ScreenRow[] };
+export type ScreenResult = { ran_at: string; des_count: number; pool?: "any" | "des"; listed?: number; priced: number; liquid: number; passed: number; rows: ScreenRow[] };
 export type IntradayBacktest = {
   enabled: boolean; allocation_pct: number;
   summary: { trades: number; wins: number; win_rate_pct: number | null; avg_r: number | null; avg_net_pct: number | null;
@@ -180,6 +184,7 @@ export type Home = { steps: HomeStep[]; next: { dca: string; screen: string } };
 export type ScreenFunnel = { stages: { id: "liquid" | "business" | "audit" | "value"; left: number; stopped: string[] }[];
   zones: Record<"buy" | "fair" | "above fair", number> };
 export type Screen = { running: boolean; result: ScreenResult | null; funnel: ScreenFunnel | null; plan: PickedPlan;
-  scoring: Scoring; defaults: Scoring; pillars: Record<Pillar, Criterion[]> };
+  scoring: Scoring; defaults: Scoring; pillars: Record<Pillar, Criterion[]>; investor: Answers | null; max_commodity: number;
+  /** Non-Shariah stocks are allowed, but the last screen didn't look at them. */ missing_pool: boolean };
 /** Empty object before the first screen. */
 export type PickedPlan = { stocks?: { ticker: string; score: number; final: number; target_pct: number }[]; added?: string[]; removed?: string[]; replaced?: Record<string, string> };

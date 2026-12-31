@@ -49,6 +49,7 @@ def signals() -> dict:
         target, zone = picked.get(t, 0.0) / total * 100, valuation.value(t).get("zone")
         out.append({"ticker": t, "score": r.get("score"), "final": r.get("final"), "owned": t in held, "in_plan": t in picked,
                     "target_pct": target, "held_pct": weight, "gap_pp": target - weight, "zone": zone, "status": status,
+                    "des": r.get("des", True),
                     "signal": signal(status=status, zone=zone, gap_pp=target - weight, score=r.get("score") or 0, strong=strong)})
     out.sort(key=lambda x: (ORDER.index(x["signal"]), -x["gap_pp"], -(x["final"] or 0)))
     return {"source": "paper" if real["empty"] else "bibit", "rows": out}

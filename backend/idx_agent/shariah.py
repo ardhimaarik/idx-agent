@@ -18,6 +18,7 @@ from .config import BASE_DIR, get_settings
 PLAN_DIR = BASE_DIR / "plan"
 UNIVERSE_CSV = PLAN_DIR / "shariah_universe.csv"
 PLAN_FILE = BASE_DIR / "data" / "plan.json"
+OTHER_FILE = BASE_DIR / "data" / "other_stocks.json"  # {ticker: {name, sector}} outside the DES, from the last screen
 
 BUCKETS = ("core", "defensive", "cyclical", "value")
 BUCKET_LABELS = {"core": "Core Compounders", "defensive": "Defensive Dividend", "cyclical": "Cyclical Growth",
@@ -101,6 +102,22 @@ def plan() -> dict:
     return _plan_cached(PLAN_FILE, _mtime(PLAN_FILE))
 
 
+def others() -> dict[str, dict]:
+    return _plan_cached(OTHER_FILE, _mtime(OTHER_FILE))
+
+
+def save_others(stocks: dict[str, dict]) -> None:
+    OTHER_FILE.parent.mkdir(exist_ok=True)
+    OTHER_FILE.write_text(json.dumps({t: {"name": x["name"], "sector": IDX_SECTOR.get(x["sector"], x["sector"])}
+                                      for t, x in stocks.items()}))
+
+
+def any_allowed() -> bool:
+    """The user answered "non-Shariah is fine" in the About you form. Without that answer only DES stocks can be bought."""
+    from . import picker  # local import: picker imports this module
+    return (picker.investor() or {}).get("shariah") == "any"
+
+
 def long_term_scale() -> float:
     """Share of NAV for the long-term plan: all of it, minus the swing satellite's cash when swing is on."""
     return 1 - get_settings().swing_allocation_pct / 100
@@ -131,6 +148,8 @@ def bucket_targets() -> dict[str, float]:
 
 def is_eligible(ticker: str) -> tuple[bool, str]:
     t = ticker.upper()
+    if t in others() and any_allowed():
+        return True, ""
     if t in BLOCKLIST:
         return False, f"{t} is excluded: {BLOCKLIST[t]}"
     row = universe().get(t)
@@ -143,7 +162,7 @@ def is_eligible(ticker: str) -> tuple[bool, str]:
 
 def sector_of(ticker: str) -> str:
     row = universe().get(ticker.upper())
-    return row.sector if row else "Unknown"
+    return row.sector if row else others().get(ticker.upper(), {}).get("sector") or "Unknown"
 
 
 def is_cyclical(ticker: str) -> bool:

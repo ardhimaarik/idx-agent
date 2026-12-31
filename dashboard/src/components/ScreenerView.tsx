@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, compact, num, pct, post, when, type Screen } from "@/lib/api";
-import { CRITERION, ScoringPanel } from "./Ranking";
+import { CRITERION, NonShariah, ScoringPanel, SKIP } from "./Ranking";
 import { Badge, Btn, Panel } from "./ui";
 import { ZONE_CLS } from "./ValueViews";
 
@@ -59,7 +59,7 @@ export function ScreenerView({ openStock }: { openStock: (t: string) => void }) 
               </div>
               {(!!res.plan.added?.length || !!res.plan.removed?.length) && <p className="mt-2">Last change: in {res.plan.added?.join(", ") || "none"} · out {res.plan.removed?.join(", ") || "none"}</p>}
               <p className="mt-2 text-xs text-muted">
-                Final score = {100 - res.scoring.own_bonus}% company score + {res.scoring.own_bonus} points if you own it in Bibit. The best 12 form the plan: at most 2 per sector and 3 commodity
+                Final score = {100 - res.scoring.own_bonus}% company score + {res.scoring.own_bonus} points if you own it in Bibit. The best 12 form the plan: at most 2 per sector and {res.max_commodity} commodity
                 stocks, and no new stock above fair value. A plan stock stays until it fails, scores under {res.scoring.weak}, or another scores {res.scoring.gap} points more.
               </p>
             </div>
@@ -84,7 +84,7 @@ export function ScreenerView({ openStock }: { openStock: (t: string) => void }) 
                       <div className="max-w-44 truncate text-xs text-muted">{x.name}</div>
                       {x.fails.length > 0 && <div className="max-w-72 text-xs text-down">{x.fails.join(" · ")}</div>}
                     </td>
-                    <td className="pr-3 font-semibold">{num(x.final, 0)}{x.owned && <span className="font-sans text-xs font-normal text-muted"> own</span>}</td>
+                    <td className="pr-3 font-semibold">{num(x.final, 0)}{x.owned && <span className="font-sans text-xs font-normal text-muted"> own</span>}{x.des === false && <NonShariah lang="en" />}{x.skips?.map((k) => <span key={k} className="block whitespace-normal font-sans text-xs font-normal text-muted">{SKIP[k].en}</span>)}</td>
                     <td className="pr-3">{num(x.score, 0)}</td>
                     {(["moat", "health", "value"] as const).map((p) => (
                       <td key={p} className="pr-3 text-muted" title={res.pillars[p].filter((k) => x.points[k] != null).map((k) => `${CRITERION[k].en}: ${num(x.points[k], 0)}/100`).join("\n")}>{x.pillars[p] == null ? "–" : num(x.pillars[p], 0)}</td>))}

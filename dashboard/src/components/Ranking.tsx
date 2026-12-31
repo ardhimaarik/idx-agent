@@ -2,7 +2,7 @@
 
 import { CircleHelp, ExternalLink } from "lucide-react";
 import { useState } from "react";
-import { api, num, type Actions, type ActionSignal, type Criterion, type Pillar, type Screen, type Scoring } from "@/lib/api";
+import { api, num, type Actions, type ActionSignal, type Criterion, type Pillar, type Screen, type Scoring, type Skip } from "@/lib/api";
 import { useLang, type Lang } from "./lang";
 import { Badge, Btn, Panel } from "./ui";
 import { ZONE_CLS } from "./ValueViews";
@@ -19,6 +19,12 @@ export const CRITERION: Record<Criterion, T> = {
 };
 // not the zone names: "buy" next to a "hold" signal would contradict it
 const PRICE = { buy: { en: "cheap", id: "murah" }, fair: { en: "fair", id: "wajar" }, "above fair": { en: "expensive", id: "mahal" } };
+export const SKIP: Record<Skip, T> = {
+  lot: { en: "one lot is too expensive for your monthly amount", id: "1 lot terlalu mahal untuk setoran Anda" },
+  debt: { en: "too much debt for a careful plan", id: "utangnya terlalu besar untuk rencana hati-hati" },
+  shariah: { en: "debt above 30% of market value (stricter Shariah)", id: "utang di atas 30% nilai pasar (syariah lebih ketat)" },
+  sector: { en: "a sector you avoid", id: "sektor yang Anda hindari" },
+};
 const PILLARS = Object.keys(PILLAR) as Pillar[];
 const SIGNAL: Record<ActionSignal, { label: T; why: T; cls: string }> = {
   sell: { label: { en: "sell in stages", id: "jual bertahap" }, why: { en: "meets your exit rule", id: "memenuhi aturan keluar Anda" }, cls: "bg-down/15 text-down" },
@@ -29,6 +35,8 @@ const SIGNAL: Record<ActionSignal, { label: T; why: T; cls: string }> = {
   hold: { label: { en: "hold", id: "simpan" }, why: { en: "healthy but not in the plan: don't add", id: "sehat tapi tidak di rencana: jangan tambah" }, cls: "" },
   stop: { label: { en: "stop buying", id: "stop beli" }, why: { en: "fails the screener, not time to sell yet", id: "gagal screener, belum waktunya jual" }, cls: "bg-warn/15 text-warn" },
 };
+
+export const NonShariah = ({ lang }: { lang: Lang }) => <span className="block text-xs font-normal text-warn">{lang === "id" ? "nonsyariah" : "non-Shariah"}</span>;
 
 /** Ranking 1: every stock that passed the screen. */
 export function RankingTable({ screen, lang }: { screen: Screen; lang: Lang }) {
@@ -41,7 +49,7 @@ export function RankingTable({ screen, lang }: { screen: Screen; lang: Lang }) {
           {["#", t("Stock", "Saham"), t("Score", "Skor"), ...PILLARS.map((p) => PILLAR[p][lang]), t("Price", "Harga")].map((h) => <th key={h} className="pb-2 pr-4 font-medium">{h}</th>)}</tr></thead>
         <tbody className="num">{rows.map((r, i) => (
           <tr key={r.ticker} className="border-t border-border">
-            <td className="py-1.5 pr-4 text-muted">{i + 1}</td><td className="pr-4 font-sans font-semibold">{r.ticker}</td>
+            <td className="py-1.5 pr-4 text-muted">{i + 1}</td><td className="pr-4 font-sans font-semibold">{r.ticker}{r.des === false && <NonShariah lang={lang} />}{r.skips?.map((k) => <span key={k} className="block text-xs font-normal text-muted">{SKIP[k][lang]}</span>)}</td>
             <td className="pr-4 font-semibold">{num(r.score, 0)}</td>
             {PILLARS.map((p) => <td key={p} className="pr-4 text-muted">{r.pillars[p] == null ? "–" : num(r.pillars[p], 0)}</td>)}
             <td className="font-sans">{r.zone ? <Badge cls={ZONE_CLS[r.zone]}>{PRICE[r.zone][lang]}</Badge> : "–"}</td>
@@ -65,7 +73,7 @@ export function ActionTable({ actions, lang }: { actions: Actions; lang: Lang })
             <th className="pb-2 pr-4 text-right font-medium">{actions.source === "bibit" ? t("Your Bibit", "Bibit Anda") : "Paper"}</th><th className="pb-2 font-medium">{t("Price", "Harga")}</th></tr></thead>
           <tbody>{actions.rows.map((r) => (
             <tr key={r.ticker} className="border-t border-border">
-              <td className="py-2 pr-4 font-semibold">{r.ticker}</td>
+              <td className="py-2 pr-4 font-semibold">{r.ticker}{r.des === false && <NonShariah lang={lang} />}</td>
               <td className="py-2 pr-4"><Badge cls={`inline-block ${SIGNAL[r.signal].cls}`}>{SIGNAL[r.signal].label[lang]}</Badge> <span className="text-xs text-muted">{SIGNAL[r.signal].why[lang]}</span></td>
               <td className="num py-2 pr-4 text-right" title={r.score != null ? `${t("before the ownership points", "sebelum poin kepemilikan")}: ${num(r.score, 0)}` : undefined}>{num(r.final, 0)}</td>
               <td className="num py-2 pr-4 text-right">{r.in_plan ? `${num(r.target_pct, 1)}%` : "–"}</td>

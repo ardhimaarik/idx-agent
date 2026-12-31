@@ -102,7 +102,7 @@ export function SimulationSettings({ onSaved }: { onSaved: () => void }) {
         </div>
         <button type="submit" disabled={busy || !paper} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
         <ResultLine r={result} />
-        <p className="text-xs text-muted">Paper money only. The first DCA invests the starting balance together with that month&apos;s amount.
+        <p className="text-xs text-muted">Paper money only. To change your other answers, open <a href="#wizard" className="text-accent hover:underline">Introduction → About you</a>. The first DCA invests the starting balance together with that month&apos;s amount.
           {paper?.started && " The account is already in use, so a new starting balance waits for the next reset: changing it now would falsify your return so far."}</p>
       </form>
     </Panel>

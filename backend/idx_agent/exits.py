@@ -53,7 +53,7 @@ def sync() -> list[str]:
     with session() as s:
         have = {w.ticker: w for w in s.exec(select(ExitWatch)).all()}
         for t in sorted(set(shariah.targets()) | set(_long_term_positions()) | held | set(have)):
-            fails = rows[t]["fails"] if t in rows else ["not among the liquid DES stocks"]
+            fails = rows[t]["fails"] if t in rows else ["not among the liquid stocks screened"]
             if not fails and t in replaced and replaced[t] in rows:
                 new = replaced[t]
                 fails = [f"replaced by {new}: score {rows[t]['final']:.0f} vs {rows[new]['final']:.0f}"]

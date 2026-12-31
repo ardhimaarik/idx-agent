@@ -302,7 +302,7 @@ def summary() -> dict:
     vs = performance.compare(flows(rows), ihsg, value_now, pd.Timestamp(today),
                              month_end_values(rows, close, until=today))
     try:
-        des = set(screener.des_codes())
+        des = None if shariah.any_allowed() else set(screener.des_codes())  # leaving the DES only matters if you follow it
     except OSError:
         des = None
     screen = screener.last()
