@@ -1,8 +1,9 @@
 "use client";
 
+import { CircleHelp, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { api, num, type Actions, type ActionSignal, type Criterion, type Pillar, type Screen, type Scoring } from "@/lib/api";
-import type { Lang } from "./lang";
+import { useLang, type Lang } from "./lang";
 import { Badge, Btn, Panel } from "./ui";
 import { ZONE_CLS } from "./ValueViews";
 
@@ -84,10 +85,32 @@ const LIMITS: [Exclude<keyof Scoring, "weights">, string][] = [
   ["own_bonus", "Points for a stock you own"], ["strong", "Strong buy from score"], ["weak", "Too weak for the plan below"], ["gap", "Points more needed to replace a plan stock"],
 ];
 
+const RESEARCH = "https://github.com/ardhimaarik/idx-agent/blob/main/docs/RESEARCH.md#6-how-the-scoring-weights-and-signals-were-tested-31-december-2026";
+
+function WhyWeights() {
+  const [lang] = useLang();
+  const t = (en: string, id: string) => (lang === "id" ? id : en);
+  return (
+    <div id="why-weights" className="mb-5 max-w-prose space-y-2 rounded-md bg-panel-2 p-4 text-sm">
+      <p className="font-semibold">{t("Why these weights?", "Kenapa bobotnya begini?")}</p>
+      <ul className="list-disc space-y-1 pl-5">
+        <li><b>{t("Valuation 50%.", "Valuasi 50%.")}</b> {t("Dividends and a price below fair value went together with better returns more than any other criterion we tested.", "Dividen dan harga di bawah nilai wajar paling sering diikuti hasil yang lebih baik dibanding kriteria lain yang kami uji.")}</li>
+        <li><b>{t("Moat 25%, financial health 25%.", "Moat 25%, kesehatan keuangan 25%.")}</b> {t("They hardly predicted returns in our test. They are here to avoid fragile companies.", "Hampir tidak memprediksi hasil di uji kami. Keduanya dipakai untuk menghindari perusahaan yang rapuh.")}</li>
+        <li><b>{t("10 points if you own it.", "10 poin kalau sudah punya.")}</b> {t("Switching stocks costs money. This number and the replacement gap are judgement, not test results.", "Ganti saham ada biayanya. Angka ini dan batas selisih untuk mengganti saham adalah pertimbangan, bukan hasil uji.")}</li>
+      </ul>
+      <p className="text-muted">{t("Tested on 2016–2026 for prices and dividends, but only 2024–2026 for the other criteria. The differences between weightings were about as large as luck, so these are reasonable weights, not proven best ones.",
+        "Harga dan dividen diuji untuk 2016–2026, tapi kriteria lainnya hanya 2024–2026. Selisih antar bobot kira-kira sebesar faktor kebetulan, jadi bobot ini masuk akal, bukan terbukti terbaik.")}</p>
+      <a href={RESEARCH} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
+        {t("Full test and data on GitHub", "Uji lengkap dan datanya di GitHub")} <ExternalLink className="h-3.5 w-3.5" /></a>
+    </div>
+  );
+}
+
 export function ScoringPanel({ screen, onSaved }: { screen: Screen; onSaved: (s: Screen) => void }) {
   const [cfg, setCfg] = useState(screen.scoring);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [why, setWhy] = useState(false);
   const total = Object.values(cfg.weights).reduce((a, b) => a + b, 0) || 1;
   const send = async (reset: boolean) => {
     setBusy(true);
@@ -103,7 +126,10 @@ export function ScoringPanel({ screen, onSaved }: { screen: Screen; onSaved: (s:
         className="num w-20 shrink-0 rounded-md border border-border bg-panel-2 px-2 py-1 text-right" /></label>
   );
   return (
-    <Panel title="Scoring weights">
+    <Panel title="Scoring weights" right={
+      <button onClick={() => setWhy(!why)} aria-expanded={why} aria-controls="why-weights" aria-label="Why these weights?" title="Why these weights?"
+        className="-m-1.5 rounded-md p-1.5 text-muted hover:text-text"><CircleHelp className="h-5 w-5" /></button>}>
+      {why && <WhyWeights />}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
         {PILLARS.map((p) => (
           <div key={p}>

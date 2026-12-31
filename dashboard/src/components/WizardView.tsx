@@ -12,7 +12,7 @@ import { ScreenFunnel } from "./ScreenFunnel";
 import type { View } from "./Terminal";
 import { Btn, Panel } from "./ui";
 
-const DONE = "wizard-done";
+const DONE = "wizard-done-2"; // raise the number when the steps change, so everyone sees the new version once
 export function wizardDone(): boolean {
   try { return localStorage.getItem(DONE) === "1"; } catch { return true; /* no storage: don't show it every time */ }
 }
@@ -21,11 +21,10 @@ type T = (en: string, id: string) => string;
 type Who = "new" | "bibit";
 type StepId = "start" | "how" | "import" | "why" | "plan" | "actions";
 
-export function WizardView({ tick, go, onImported }: { tick: number; go: (v: View) => void; onImported: () => void }) {
+export function WizardView({ tick, at, go, onImported }: { tick: number; at: number; go: (page: View | `wizard/${number}`) => void; onImported: () => void }) {
   const [lang, choose] = useLang();
   const t: T = (en, id) => (lang === "id" ? id : en);
   const [who, setWho] = useState<Who | null>(null);
-  const [i, setI] = useState(0);
   const [played, setPlayed] = useState(false);
   const funnelDone = useCallback(() => setPlayed(true), []);
   const [plan] = useLoad<Plan>("/plan", tick);
@@ -40,9 +39,10 @@ export function WizardView({ tick, go, onImported }: { tick: number; go: (v: Vie
     ...(who === "bibit" ? [["import", t("Your portfolio", "Portofolio Anda")] as [StepId, string]] : []),
     ["plan", t("Your plan", "Rencana Anda")], ["actions", t("What to do", "Tindakan")],
   ];
+  const i = who ? Math.min(Math.max(at, 0), steps.length - 1) : 0; // the step is in the address; after a refresh, choose again
   const step = steps[i][0];
   const leave = (v: View) => { try { localStorage.setItem(DONE, "1"); } catch { /* private mode */ } go(v); };
-  const move = (n: number) => { setI(n); window.scrollTo(0, 0); };
+  const move = (n: number) => go(`wizard/${n}`);
   const pick = (w: Who) => { setWho(w); move(1); };
   const title: Record<StepId, string> = {
     start: t("Welcome. Let's set you up in about five minutes.", "Selamat datang. Mari mulai, sekitar lima menit."),

@@ -91,3 +91,57 @@ def test_pairing_code_links_only_the_chat_that_sends_it(env, monkeypatch):
     assert "Paired" in replies[-1][1]
     asyncio.run(telegram_bot.cmd_start(update_for(333), NS(args=[code])))  # code is single-use
     assert get_settings().telegram_chat_id == "222"
+
+
+@pytest.fixture
+def paper():
+    from idx_agent import broker
+    from idx_agent.db import PERSISTED_SETTINGS, Setting, session
+    cfg = get_settings()
+    old = cfg.starting_cash, cfg.monthly_contribution
+    broker.reset_account()
+    yield
+    cfg.starting_cash, cfg.monthly_contribution = old
+    with session() as s:
+        for k in ("starting_cash", "monthly_contribution"):
+            assert k in PERSISTED_SETTINGS
+            if row := s.get(Setting, k):
+                s.delete(row)
+        s.commit()
+    broker.reset_account()
+
+
+def test_paper_money_applies_now_while_the_account_is_unused(client, paper):
+    r = client.put("/api/paper", json={"starting_cash": 50_000_000, "monthly_contribution": 5_000_000}).json()
+    assert r == {"starting_cash": 50_000_000, "monthly_contribution": 5_000_000, "started": False}
+    pf = client.get("/api/portfolio").json()
+    assert pf["cash"] == pf["equity"] == pf["invested"] == 50_000_000 and pf["return_pct"] == 0
+
+
+def test_a_started_account_keeps_its_starting_balance_until_the_next_reset(client, paper):
+    from idx_agent import dca
+    client.put("/api/paper", json={"starting_cash": 10_000_000, "monthly_contribution": 5_000_000})
+    dca._deposit("2026-12")
+    r = client.put("/api/paper", json={"starting_cash": 90_000_000, "monthly_contribution": 7_000_000}).json()
+    assert r["started"] and client.get("/api/portfolio").json()["cash"] == 15_000_000  # history isn't rewritten
+    dca._deposit("2027-01")
+    assert client.get("/api/portfolio").json()["cash"] == 22_000_000  # the monthly amount counts from the next DCA
+    assert client.post("/api/reset").json()["cash"] == 90_000_000
+
+
+@pytest.mark.parametrize("bad", [{"starting_cash": -1}, {"monthly_contribution": -5}, {"starting_cash": 2e12},
+                                 {"starting_cash": 0, "monthly_contribution": 0}])
+def test_paper_money_is_checked(client, paper, bad):
+    before = client.get("/api/portfolio").json()["cash"]
+    assert client.put("/api/paper", json={"starting_cash": 1e6, "monthly_contribution": 1e6} | bad).status_code in (400, 422)
+    assert client.get("/api/portfolio").json()["cash"] == before
+
+
+def test_pages_opened_together_right_after_a_reset(paper):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from idx_agent import broker, reserve
+    for _ in range(20):
+        broker.reset_account()  # deletes the reserve row; the first page to load creates it again
+        with ThreadPoolExecutor(8) as pool:
+            assert {st.level for st in pool.map(lambda _: reserve.state(), range(8))} == {0}

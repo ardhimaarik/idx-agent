@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 import pandas as pd
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from . import (actions, agent, bibit, broker, corporate_actions, data, dca, dca_backtest, intraday, performance, picker, des_sync, engine, envfile, health, home, plan, proposals, reserve, scheduler, shariah,
@@ -290,6 +290,23 @@ def update_settings(body: SettingsIn):
     if body.autopilot is not None:
         set_setting("autopilot", body.autopilot)
     return status()
+
+
+class PaperIn(BaseModel):
+    starting_cash: float = Field(ge=0, le=1e12)
+    monthly_contribution: float = Field(ge=0, le=1e12)
+
+
+@app.get("/api/paper")
+def paper_money():
+    return broker.paper_money()
+
+
+@app.put("/api/paper")
+def paper_money_save(body: PaperIn):
+    if not body.starting_cash and not body.monthly_contribution:
+        raise HTTPException(400, "Set a starting balance or a monthly amount; with both at 0 there is nothing to invest")
+    return broker.set_paper_money(body.starting_cash, body.monthly_contribution)
 
 
 @app.get("/api/portfolio")

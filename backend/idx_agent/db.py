@@ -210,7 +210,8 @@ class Setting(SQLModel, table=True):
     value: str
 
 
-PERSISTED_SETTINGS = {"strategy_profile": str, "autopilot": lambda v: v == "true"}
+PERSISTED_SETTINGS = {"strategy_profile": str, "autopilot": lambda v: v == "true",
+                      "starting_cash": float, "monthly_contribution": float}
 
 
 def set_setting(key: str, value) -> None:

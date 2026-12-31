@@ -12,7 +12,7 @@ from sqlmodel import select
 
 from . import data, guards
 from .config import get_settings
-from .db import Account, Contribution, DcaPause, ExitWatch, Order, Position, Proposal, ReserveState, add_alert, journal, session
+from .db import Account, Contribution, DcaPause, ExitWatch, Order, Position, Proposal, ReserveState, add_alert, journal, session, set_setting
 from .idx_rules import LOT_SIZE, lots_for_budget, price_limits, round_to_tick
 
 
@@ -242,6 +242,29 @@ def size_swing(equity: float, cash: float, entry: float, stop: float) -> int:
     lots_cap = lots_for_budget(equity * cfg.max_position_pct / 100, entry, cfg.buy_fee_pct)
     lots_cash = lots_for_budget(cash, entry, cfg.buy_fee_pct)
     return max(0, min(lots_risk, lots_cap, lots_cash))
+
+
+def paper_money() -> dict:
+    """The simulation's money settings, and whether the account has been used since the last reset."""
+    cfg = get_settings()
+    with session() as s:
+        started = s.get(Account, 1).contributed > 0 or s.exec(select(Order)).first() is not None
+    return {"starting_cash": cfg.starting_cash, "monthly_contribution": cfg.monthly_contribution, "started": started}
+
+
+def set_paper_money(starting_cash: float, monthly_contribution: float) -> dict:
+    """The monthly amount counts from the next DCA. The starting balance applies now to an unused account; otherwise
+    at the next reset, because changing it afterwards would falsify the return so far."""
+    set_setting("starting_cash", starting_cash)
+    set_setting("monthly_contribution", monthly_contribution)
+    out = paper_money()
+    if not out["started"]:
+        with session() as s:
+            acct = s.get(Account, 1)
+            acct.cash = acct.starting_cash = starting_cash
+            s.add(acct)
+            s.commit()
+    return out
 
 
 def reset_account() -> None:

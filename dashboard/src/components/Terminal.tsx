@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import ReactMarkdown from "react-markdown";
 import {
   Activity, Bell, BookOpen, Briefcase, Brain, ChevronDown, ClipboardCheck, House, Landmark, LineChart, NotebookPen, Play, RefreshCw, Search,
-  CircleHelp, Dices, ScanSearch, Settings as SettingsIcon, TrendingUp, Wallet, Signal as SignalIcon, Trash2,
+  CircleHelp, Dices, Footprints, ScanSearch, Settings as SettingsIcon, TrendingUp, Wallet, Signal as SignalIcon, Trash2,
 } from "lucide-react";
 import {
   api, compact, num, pct, post, rp, tone, when,
@@ -14,7 +14,7 @@ import {
 import { CandleChart, EquityChart } from "./Charts";
 import { Badge, Btn, Panel, Stat } from "./ui";
 import { JournalView, PlanView, ProposalsView } from "./PlanViews";
-import { SettingsView } from "./SettingsView";
+import { SettingsView, SimulationSettings } from "./SettingsView";
 import { BibitView } from "./BibitView";
 import { GuideView } from "./GuideView";
 import { HomeView } from "./HomeView";
@@ -49,6 +49,7 @@ const GROUPS: { label: string; items: NavItem[] }[] = [
   ] },
 ];
 const FOOT: NavItem[] = [
+  { id: "wizard", label: "Introduction", icon: Footprints },
   { id: "settings", label: "Settings", icon: SettingsIcon },
   { id: "guide", label: "Guide / Panduan", icon: CircleHelp },
 ];
@@ -57,8 +58,19 @@ const SHARIAH_ONLY: View[] = ["home", "wizard", "plan", "proposals", "journal", 
 const verdictCls = (v: string) =>
   v === "BUY" ? "bg-up/15 text-up" : v === "SELL" || v === "AVOID" ? "bg-down/15 text-down" : "bg-warn/15 text-warn";
 
+const VIEWS = new Set<string>([HOME, ...GROUPS.flatMap((g) => g.items), ...FOOT].map((n) => n.id));
+const onHash = (cb: () => void) => { window.addEventListener("hashchange", cb); return () => window.removeEventListener("hashchange", cb); };
+
+/** The open page lives in the address (#screener, #stock/BBRI, #wizard/2), so Back, refresh and bookmarks work. */
+function usePage(): [View, string, (page: string) => void] {
+  const hash = useSyncExternalStore(onHash, () => window.location.hash.slice(1), () => "");
+  const [name, arg = ""] = hash.split("/");
+  const go = useCallback((page: string) => { window.location.hash = page; window.scrollTo(0, 0); }, []);
+  return [VIEWS.has(name) ? name as View : "home", arg, go];
+}
+
 export default function Terminal() {
-  const [view, setView] = useState<View>("home");
+  const [view, arg, setView] = usePage();
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [pending, setPending] = useState(0);
@@ -71,7 +83,8 @@ export default function Terminal() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [ticker, setTicker] = useState("BBCA");
+  const [lastTicker, setLastTicker] = useState("BBCA");
+  const ticker = view === "stock" && /^[A-Z0-9]{2,8}$/.test(arg) ? arg : lastTicker;
 
   const refresh = useCallback(async () => {
     try {
@@ -95,9 +108,8 @@ export default function Terminal() {
     return () => clearInterval(id);
   }, [refresh]);
 
-  // First visit in this browser: start with the wizard.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { if (!wizardDone()) setView("wizard"); }, []);
+  // First visit in this browser: start with the wizard, unless the address asks for a page. No extra Back step.
+  useEffect(() => { if (!window.location.hash && !wizardDone()) window.location.replace("#wizard"); }, []);
 
   const run = async (key: string, fn: () => Promise<unknown>, ok?: (r: any) => string) => {
     setBusy(key);
@@ -113,14 +125,15 @@ export default function Terminal() {
     }
   };
 
-  const openStock = (t: string) => { setTicker(t); setView("stock"); };
+  const openStock = (t: string) => { setLastTicker(t); setView(`stock/${t}`); };
   const shariah = status?.shariah ?? true;
   const current: View = !shariah && SHARIAH_ONLY.includes(view) ? "overview" : view;
+  const foot = FOOT.filter((n) => shariah || !SHARIAH_ONLY.includes(n.id));
   const groups = GROUPS.map((g) => ({ ...g, items: g.items.filter((n) =>
     shariah ? n.id !== "signals" || (status?.limits.swing_allocation_pct ?? 0) > 0 : !SHARIAH_ONLY.includes(n.id)) })).filter((g) => g.items.length);
   const badge = (n: number) => n > 0 && <span className="num ml-auto rounded-full bg-warn/20 px-1.5 text-[11px] font-semibold text-warn">{n}</span>;
   const navItem = (n: NavItem) => (
-    <button key={n.id} onClick={() => setView(n.id)} aria-current={current === n.id ? "page" : undefined}
+    <button key={n.id} onClick={() => n.id === "stock" ? openStock(ticker) : setView(n.id)} aria-current={current === n.id ? "page" : undefined}
       className={`mb-0.5 flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm ${current === n.id ? "bg-panel-2 font-semibold text-text" : "text-muted hover:text-text"}`}>
       <n.icon className="h-4 w-4" />{n.label}{n.id === "proposals" && badge(pending)}
     </button>
@@ -151,7 +164,7 @@ export default function Terminal() {
             </div>
           );
         })}
-        <div className="mt-3 border-t border-border pt-3">{FOOT.map(navItem)}</div>
+        <div className="mt-3 border-t border-border pt-3">{foot.map(navItem)}</div>
         <div className="mt-auto space-y-1.5 px-2 pt-4 text-xs text-muted">
           <Dot on={!!status?.market_open} label={status?.market_open ? "Market open" : "Market closed"} />
           <Dot on={!!status?.agent_enabled} label={status?.agent_enabled ? `AI · ${status.llm?.provider ?? "anthropic"} · ${status.model}` : "AI off (no API key)"} />
@@ -164,16 +177,15 @@ export default function Terminal() {
 
       <main className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-border bg-bg/90 px-4 py-3 backdrop-blur md:px-6">
-          <select aria-label="Page" value={current} onChange={(e) => setView(e.target.value as View)}
+          <select aria-label="Page" value={current} onChange={(e) => e.target.value === "stock" ? openStock(ticker) : setView(e.target.value)}
             className="w-full rounded-md border border-border bg-panel px-2 py-2 text-sm font-medium md:hidden">
             {shariah && <option value="home">Home</option>}
-            {current === "wizard" && <option value="wizard">Introduction</option>}
             {groups.map((g) => (
               <optgroup key={g.label} label={g.label}>
                 {g.items.map((n) => <option key={n.id} value={n.id}>{n.label}{n.id === "proposals" && pending > 0 ? ` (${pending})` : ""}</option>)}
               </optgroup>
             ))}
-            {FOOT.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+            {foot.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
           </select>
           <form className="flex items-center gap-1.5 rounded-md border border-border bg-panel px-2" onSubmit={(e) => {
             e.preventDefault();
@@ -217,11 +229,11 @@ export default function Terminal() {
 
         <div className="space-y-4 p-4 md:p-6">
           {current === "home" && <HomeView tick={tick} go={setView} />}
-          {current === "wizard" && <WizardView tick={tick} go={setView} onImported={refresh} />}
+          {current === "wizard" && <WizardView tick={tick} at={Number(arg) || 0} go={setView} onImported={refresh} />}
           {current === "plan" && <PlanView tick={tick} run={run} busy={busy} openStock={openStock} />}
           {current === "proposals" && <ProposalsView tick={tick} run={run} busy={busy} openStock={openStock} />}
           {current === "journal" && <JournalView tick={tick} run={run} busy={busy} />}
-          {current === "settings" && <SettingsView onSaved={refresh} />}
+          {current === "settings" && <>{shariah && <SimulationSettings onSaved={refresh} />}<SettingsView onSaved={refresh} /></>}
           {current === "simulator" && <SimulatorView />}
           {current === "performance" && <PerformanceView />}
           {current === "bibit" && <BibitView openStock={openStock} />}

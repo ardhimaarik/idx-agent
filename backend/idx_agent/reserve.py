@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 from . import broker, data, exits, proposals, shariah
@@ -78,10 +79,12 @@ def state() -> ReserveState:
     with session() as s:
         st = s.get(ReserveState, 1)
         if st is None:
-            st = ReserveState(id=1)
-            s.add(st)
-            s.commit()
-            s.refresh(st)
+            s.add(ReserveState(id=1))
+            try:
+                s.commit()
+            except IntegrityError:  # another request created it a moment ago
+                s.rollback()
+            st = s.get(ReserveState, 1)
         return st
 
 

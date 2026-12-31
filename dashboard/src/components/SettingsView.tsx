@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, ExternalLink, KeyRound, Send, XCircle } from "lucide-react";
-import { api, post } from "@/lib/api";
+import { api, post, rp } from "@/lib/api";
 import { Btn, Panel } from "./ui";
 
 type Masked = { set: boolean; hint: string };
@@ -60,6 +60,52 @@ function ResultLine({ r }: { r: Result | null }) {
       {r.ok ? <CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0" /> : <XCircle className="mt-px h-3.5 w-3.5 shrink-0" />}
       <span className="break-all">{r.message}</span>
     </p>
+  );
+}
+
+type Paper = { starting_cash: number; monthly_contribution: number; started: boolean };
+
+/** Paper money: no secrets, so this works from any computer that can open the dashboard. */
+export function SimulationSettings({ onSaved }: { onSaved: () => void }) {
+  const [paper, setPaper] = useState<Paper | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
+  useEffect(() => {
+    api<Paper>("/paper").then(setPaper).catch((e) => setResult({ ok: false, message: (e as Error).message }));
+  }, []);
+
+  const save = async () => {
+    if (!paper) return;
+    setBusy(true);
+    try {
+      const p = await api<Paper>("/paper", { method: "PUT", body: JSON.stringify({ starting_cash: paper.starting_cash, monthly_contribution: paper.monthly_contribution }) });
+      setPaper(p);
+      setResult({ ok: true, message: p.started
+        ? "Saved. The monthly amount counts from the next DCA; the starting balance after you reset the paper account (Orders page)."
+        : `Saved. The paper account now holds ${rp(p.starting_cash)}.` });
+      onSaved();
+    } catch (e) { setResult({ ok: false, message: (e as Error).message }); }
+    setBusy(false);
+  };
+  const field = (key: "starting_cash" | "monthly_contribution", label: string) => paper && (
+    <label className="block space-y-1">
+      <span className="flex justify-between text-xs text-muted"><span>{label}</span><span className="num">{rp(paper[key])}</span></span>
+      <input type="number" min={0} step="any" value={paper[key]} onChange={(e) => setPaper({ ...paper, [key]: Number(e.target.value) })} className={`num ${input}`} />
+    </label>
+  );
+  return (
+    <Panel title="Simulation money">
+      <form className="max-w-xl space-y-3" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {field("starting_cash", "Starting balance (Rp)")}
+          {field("monthly_contribution", "Added every month (Rp)")}
+        </div>
+        <button type="submit" disabled={busy || !paper} className="rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
+        <ResultLine r={result} />
+        <p className="text-xs text-muted">Paper money only. The first DCA invests the starting balance together with that month&apos;s amount.
+          {paper?.started && " The account is already in use, so a new starting balance waits for the next reset: changing it now would falsify your return so far."}</p>
+      </form>
+    </Panel>
   );
 }
 

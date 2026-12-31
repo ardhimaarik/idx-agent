@@ -78,6 +78,8 @@ cd ../dashboard && npm install && npm run dev   # http://localhost:3000
 
 Run `idx-agent` commands from `backend/` (or use `uv run --directory backend idx-agent …` from the repo root).
 
+**Simulation money.** Settings → Simulation money sets the starting balance and the monthly amount (they override `STARTING_CASH` and `MONTHLY_CONTRIBUTION` in `.env`). Once the account is in use, a new starting balance waits for the next reset.
+
 **Keys and Telegram from the dashboard.** Open **Settings** in the sidebar:
 - **AI:** pick a provider, paste your Anthropic or OpenRouter key, then click **Test AI**.
 - **Telegram:** paste the bot token from @BotFather, then click **Connect my Telegram** and press Start in the chat that opens.
