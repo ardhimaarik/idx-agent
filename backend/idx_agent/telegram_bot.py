@@ -36,6 +36,7 @@ HELP = """IDX paper-trading agent 🇮🇩 (Shariah DCA plan)
 /pf — portfolio
 /brief — daily brief
 /news — news on your stocks, sectors and the market (also sent at 17:00)
+/newsfull — the last news brief in full: every stock per sector, with sources
 /signals — open setups (with approve buttons)
 /scan — run swing scan now
 /rebalance — run core rebalance now
@@ -137,6 +138,11 @@ async def cmd_brief(update: Update, ctx):
 
 async def cmd_news(update: Update, ctx):
     await _job(update, news_brief.run, wait="Mengumpulkan berita… (1-3 menit)")
+
+
+async def cmd_newsfull(update: Update, ctx):
+    if await _guard(update):
+        await _reply_long(update, await _run(news_brief.last_full))
 
 
 async def cmd_scan(update: Update, ctx):
@@ -443,7 +449,7 @@ async def start() -> Application | None:
         return None
     _loop = asyncio.get_running_loop()
     _app = Application.builder().token(token).build()
-    for name, fn in [("start", cmd_start), ("help", cmd_start), ("pf", cmd_pf), ("brief", cmd_brief), ("news", cmd_news),
+    for name, fn in [("start", cmd_start), ("help", cmd_start), ("pf", cmd_pf), ("brief", cmd_brief), ("news", cmd_news), ("newsfull", cmd_newsfull),
                      ("scan", cmd_scan), ("rebalance", cmd_rebalance), ("signals", cmd_signals),
                      ("buy", cmd_buy), ("sell", cmd_sell), ("research", cmd_research), ("watch", cmd_watch),
                      ("unwatch", cmd_unwatch), ("watchlist", cmd_watchlist), ("autopilot", cmd_autopilot),

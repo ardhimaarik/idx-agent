@@ -11,6 +11,8 @@ import re
 from datetime import date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 
+from sqlmodel import select
+
 from . import actions, agent, bibit, broker, data, dca, plan, screener, shariah
 from .config import get_settings
 from .db import Research, aware, now_wib, session, watchlist
@@ -52,15 +54,16 @@ Rules:
 - Write numbers the Indonesian way: 5.151 and 0,6%.
 - A sector line must be about that industry itself. News about the exchange or the whole market goes under PASAR SAHAM.
 - Leave out today's index and price moves; the reader already has them.
-- Plain text, no Markdown tables, bold or headings. Bullets start with "- ". At most 650 words in total.
+- Plain text, no Markdown tables, bold or headings. Bullets start with "- ". At most 450 words in total.
+- One short sentence per item, 18 words at most, the most important item of each section first.
 
 Put the finished brief between <laporan> and </laporan>, with exactly these sections, each starting on its own line:
-🌍 DUNIA (3 bullets at most)
-🇮🇩 INDONESIA (3 bullets at most)
-💹 PASAR SAHAM DAN KEUANGAN (3 bullets at most: what moved the market)
+🌍 DUNIA (2 bullets at most)
+🇮🇩 INDONESIA (2 bullets at most)
+💹 PASAR SAHAM DAN KEUANGAN (2 bullets at most: what moved the market)
 🏭 PER SEKTOR (one line per sector that has news: "- Energi: ...", with the name exactly as under [sektor])
 🏢 PER SAHAM (one line per stock that has news: "- ADRO: ...")
-👀 PERLU DIPANTAU BERIKUTNYA (3 bullets at most: known upcoming events or dates from the news)"""
+👀 PERLU DIPANTAU BERIKUTNYA (2 bullets at most: known upcoming events or dates from the news)"""
 
 
 def _n(v: float, decimals: int = 0, sign: str = "") -> str:
@@ -243,24 +246,65 @@ def tomorrow(today: date) -> str:
     return "\n".join(lines)
 
 
+def _first(text: str) -> str:
+    """The first sentence without its source: the full brief has the rest."""
+    text = re.sub(r"\s*\([^()]*\d{1,2}/\d{1,2}[^()]*\)", "", text.removeprefix("- ")).strip()
+    return re.split(r"(?<=\.) ", text)[0].rstrip(".")
+
+
+def short(now: datetime, ihsg: data.Quote | None, watched: dict[str, str], moved: dict, general: str, news: dict[str, str],
+          ahead: str, steps: str) -> str:
+    """What fits on one phone screen. Stocks you hold come first, then your plan, then the other monitored ones."""
+    closed = ihsg and ihsg.as_of != str(now.date())
+    top = [f"📰 KABAR SORE {now:%d/%m}" + (f" (bursa libur, data {date.fromisoformat(ihsg.as_of):%d/%m})" if closed else "")]
+    if ihsg:
+        top.append(f"IHSG {_n(ihsg.price)} ({_n(ihsg.change_pct, 2, '+')}%)")
+    ranked = sorted(moved, key=lambda t: -moved[t][1])
+    for mark, ts in (("▲", [t for t in ranked if moved[t][1] > 0][:3]), ("▼", [t for t in ranked[::-1] if moved[t][1] < 0][:3])):
+        if ts:
+            top.append(f"{mark} " + ", ".join(f"{t} {_n(moved[t][1], 1, '+')}%" for t in ts))
+    world = []
+    for icon in ("🌍", "🇮🇩", "💹"):  # the most important item of each section
+        if m := re.search(rf"{icon}.*\n(- .+)", general):
+            world.append(f"{icon} {_first(m.group(1))}")
+    held = {p["ticker"] for p in [*broker.portfolio()["positions"], *bibit.summary().get("positions", [])]}
+    planned = shariah.targets()
+    ts = sorted((t for t in news if t in watched), key=lambda t: (t not in held, t not in planned))
+    stock = ["🏢 Kabar saham Anda", *(f"- {t}: {_first(news[t])}" for t in ts[:5])] if ts else []
+    if len(ts) > 5:
+        stock.append(f"- Ada kabar juga: {', '.join(ts[5:])}")
+    if m := re.search(r"👀.*\n(- .+)", ahead):
+        stock += ["", f"👀 {_first(m.group(1))}"]
+    title, *plan_lines, _ = steps.split("\n")
+    plan_lines = [x for x in plan_lines if x != "- Tidak ada DCA"]
+    return "\n\n".join("\n".join(x) for x in (
+        top, world or [general], stock, [title, *plan_lines] if plan_lines else [], ["Lengkap: /newsfull · Bukan nasihat keuangan"]) if x)
+
+
+def last_full() -> str:
+    """The latest full brief, without asking the AI again."""
+    with session() as s:
+        row = s.exec(select(Research).where(Research.kind == "news").order_by(Research.id.desc())).first()
+    return row.content if row else "Belum ada kabar sore. Kirim /news untuk membuatnya."
+
+
 def run() -> str:
+    """Saves the full brief (dashboard, /newsfull) and returns the short one for Telegram."""
     now = now_wib()
     watched, ihsg = stocks(), data.quote(BENCHMARK)
     moved = moves(watched, ihsg.as_of) if ihsg else {}
-    numbers, row = market(ihsg, moved, now.date()), None
     general, news, ahead = "Ringkasan berita butuh kunci AI (halaman Settings).", {}, ""
+    row = Research(ticker="MARKET", kind="news", content="")
     if agent.enabled():
         try:
             row = agent.news(SYSTEM, f"{now:%A %d/%m/%Y %H:%M} WIB\n\n{headlines(watched, now)}")
             general, news, ahead = split_report(row.content)
         except agent.AgentUnavailable as e:
             general = f"⚠️ Ringkasan berita gagal dibuat: {e}"
-    text = "\n\n".join(x for x in (f"📰 KABAR SORE {now:%d/%m/%Y}", numbers, general, by_sector(watched, moved, news), ahead,
-                                   tomorrow(now.date())) if x)
-    if row:  # the dashboard shows the whole brief, not only the AI's part
-        with session() as s:
-            saved = s.get(Research, row.id)
-            saved.content = text
-            s.add(saved)
-            s.commit()
-    return text
+    steps = tomorrow(now.date())
+    row.content = "\n\n".join(x for x in (f"📰 KABAR SORE {now:%d/%m/%Y}", market(ihsg, moved, now.date()), general,
+                                          by_sector(watched, moved, news), ahead, steps) if x)
+    with session() as s:
+        s.merge(row)
+        s.commit()
+    return short(now, ihsg, watched, moved, general, news, ahead, steps)

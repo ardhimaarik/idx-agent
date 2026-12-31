@@ -390,7 +390,7 @@ const SECTIONS: Section[] = [
       en: [
         "Mon–Fri 08:30: daily brief.",
         "Mon–Fri 16:20: exit checks, reserve check, monthly DCA (first 5 business days), dividends and splits, buy-zone alerts.",
-        "Mon–Fri 17:00: news brief on the world, Indonesia, sectors and your stocks, plus the steps for the next trading day. Also in AI research.",
+        "Mon–Fri 17:00: news brief on the world, Indonesia, sectors and your stocks, plus the steps for the next trading day. Short on Telegram; the full version is under /newsfull and in AI research.",
         "Monday 07:00: Shariah list (DES) sync from OJK · Monday 07:30: weekly 5-minute review.",
         "Saturday 10:00: research refresh (up to 3 holdings).",
         "First Monday of June and December: screener.",
@@ -399,7 +399,7 @@ const SECTIONS: Section[] = [
       id: [
         "Senin–Jumat 08:30: ringkasan harian.",
         "Senin–Jumat 16:20: cek exit, cek dana cadangan, DCA bulanan (5 hari kerja pertama), dividen dan stock split, peringatan zona beli.",
-        "Senin–Jumat 17:00: kabar sore tentang dunia, Indonesia, sektor, dan saham Anda, plus langkah hari bursa berikutnya. Tersimpan juga di AI research.",
+        "Senin–Jumat 17:00: kabar sore tentang dunia, Indonesia, sektor, dan saham Anda, plus langkah hari bursa berikutnya. Ringkas di Telegram; versi lengkap lewat /newsfull dan di AI research.",
         "Senin 07:00: sinkronisasi Daftar Efek Syariah (DES) dari OJK · Senin 07:30: review mingguan 5 menit.",
         "Sabtu 10:00: pembaruan riset (maksimal 3 saham).",
         "Senin pertama bulan Juni dan Desember: screener.",
@@ -416,14 +416,14 @@ const SECTIONS: Section[] = [
     },
     steps: {
       en: [
-        "/plan: buckets and drift · /pf: portfolio · /brief: daily brief · /news: news brief",
+        "/plan: buckets and drift · /pf: portfolio · /brief: daily brief · /news: news brief · /newsfull: last one in full",
         "/proposals: pending orders with buttons · /approveall DCA-2027-01: approve a batch",
         "/sellintent TLKM reason: start the 7-day cooling-off · /sell TLKM 1 THESIS_BROKEN",
         "/research TLKM: AI research vs plan · /analyze BBCA: neutral analysis of any stock",
         "/watch TLKM · /watchlist · /review · /dessync",
       ],
       id: [
-        "/plan: kelompok dan drift · /pf: portofolio · /brief: ringkasan harian · /news: kabar sore",
+        "/plan: kelompok dan drift · /pf: portofolio · /brief: ringkasan harian · /news: kabar sore · /newsfull: versi lengkap",
         "/proposals: order tertunda dengan tombol · /approveall DCA-2027-01: setujui satu batch",
         "/sellintent TLKM alasan: mulai masa tenang 7 hari · /sell TLKM 1 THESIS_BROKEN",
         "/research TLKM: riset AI terhadap rencana · /analyze BBCA: analisis netral saham apa pun",

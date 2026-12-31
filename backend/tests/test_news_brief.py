@@ -55,7 +55,8 @@ def test_only_titles_that_name_the_company_count_and_tips_are_dropped(monkeypatc
 
 def test_numbers_and_next_day_are_computed_without_ai(world, monkeypatch):
     monkeypatch.setattr(agent, "enabled", lambda: False)
-    text = nb.run()
+    nb.run()
+    text = nb.last_full()
     assert "PASAR HARI INI" in text and "TLKM +3,0%" in text and "Turun terbesar: ADRO -2,0%" in text
     assert "Beli kuat: TLKM" in text and "Tunggu, di atas nilai wajar: ADRO" in text and "kunci AI" in text
     assert "Emas 103 (+3,0%)" in text and "S&P" not in text  # missing data is left out
@@ -71,7 +72,10 @@ def test_every_stock_is_listed_under_its_sector_with_or_without_news(world, monk
         s.commit()
         s.refresh(row)
     monkeypatch.setattr(agent, "news", lambda *a: row)
-    text = nb.run()
+    brief, text = nb.run(), nb.last_full()
+    assert "🌍 The Fed\n" in brief and "- TLKM: Melepas Mediacast\n" in brief and "👀 Rapat BI\n" in brief
+    assert "▲ TLKM +3,0%" in brief and "▼ ADRO -2,0%" in brief and "Beli kuat: TLKM" in brief
+    assert "Kontan" not in brief and "PER SEKTOR" not in brief and len(brief) < 600
     assert "🏭 ENERGI (rata-rata -2,0%)\nTarif baru: 0,5% (Ajaib, 1/1)\n- ADRO" in text
     assert "- TLKM ★ 103 (+3,0%, +3,0%), murah\n   📰 Melepas Mediacast (Kontan, 1/1)" in text
     assert all(f"- {t}" in text for t in nb.stocks()) and "tidak diperdagangkan" in text
@@ -129,3 +133,11 @@ def test_long_messages_split_between_lines_and_arrive_in_order(monkeypatch):
         await asyncio.sleep(0.1)
     asyncio.run(go())
     assert sent == parts
+
+
+def test_the_short_brief_puts_your_own_stocks_first_and_stops_at_five(world, monkeypatch):
+    monkeypatch.setattr(nb.shariah, "targets", lambda: {"TLKM": 10.0})
+    monkeypatch.setattr(nb.bibit, "summary", lambda: {"positions": [{"ticker": "ADRO"}]})
+    news = {t: f"{t} naik ke Rp24.090. Kedua (Kontan, 1/1)." for t in ("AAAA", "BBBB", "CCCC", "DDDD", "TLKM", "EEEE", "ADRO")}
+    text = nb.short(now_wib(), None, dict.fromkeys(news, "Energy"), {}, "", news, "", "judul\n- Tidak ada DCA\nakhir")
+    assert "- ADRO: ADRO naik ke Rp24.090\n- TLKM: " in text and "- Ada kabar juga: DDDD, EEEE" in text and "Kedua" not in text

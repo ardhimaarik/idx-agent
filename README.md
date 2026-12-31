@@ -207,7 +207,7 @@ as Tailscale. The scheduler uses Jakarta time whatever the Pi's own clock zone i
 |---|---|
 | Mon–Fri 08:30 | Daily brief, plus Claude's pre-market brief if an API key is set |
 | Mon–Fri 16:20 | Exit checks → reserve check → monthly DCA (if in the window) → dividends/splits → equity snapshot → brief |
-| Mon–Fri 17:00 | News brief in Indonesian: world, Indonesia, markets, sectors, every stock that passed the screen or that you hold or watch, and your steps for the next trading day. Numbers and steps are computed; AI only summarises the news. Also on demand with `/news` |
+| Mon–Fri 17:00 | News brief in Indonesian: world, Indonesia, markets, sectors, every stock that passed the screen or that you hold or watch, and your steps for the next trading day. Numbers and steps are computed; AI only summarises the news. Telegram gets a one-screen version (your holdings and plan first); `/newsfull` or AI research shows it all. Also on demand with `/news` |
 | Monday 07:00 | DES sync from OJK (alerts only on change or failure) |
 | Monday 07:30 | Weekly 5-minute review |
 | Saturday 10:00 | Research refresh (up to 3 stale holdings) |
@@ -255,7 +255,7 @@ Easiest: dashboard **Settings → Telegram bot** (paste the token, then click **
 Commands:
 - **Plan:** `/plan /proposals /approveall BATCH /dca /reserve /review /dessync`
 - **Journal:** `/thesis TLKM … /sellintent TLKM … /journal [TICKER]`
-- **Portfolio and research:** `/pf /brief /news /research TLKM /analyze BBCA /buy TLKM 5 /sell TLKM [lots] [TRIGGER] /watch ASII /autopilot on|off /profile shariah|legacy`
+- **Portfolio and research:** `/pf /brief /news /newsfull /research TLKM /analyze BBCA /buy TLKM 5 /sell TLKM [lots] [TRIGGER] /watch ASII /autopilot on|off /profile shariah|legacy`
 
 `/proposals` shows Approve / Reject buttons.
 
