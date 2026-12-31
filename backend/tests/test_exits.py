@@ -145,3 +145,12 @@ def test_above_fair_is_skipped_six_months_then_bought_again(world):
     assert dca.above_fair_gate({"ICBP": "above fair"}, "2027-10")[1] == {"ICBP"}
     dca.above_fair_gate({"ICBP": "fair"}, "2027-11")
     assert dca.above_fair_gate({"ICBP": "above fair"}, "2027-12")[0] == {"ICBP"}  # starts over
+
+
+def test_a_finished_screen_updates_the_watch_list_at_once(world, monkeypatch):
+    monkeypatch.setattr(screener, "des_codes", lambda: [])
+    monkeypatch.setattr(screener.data, "history_many", lambda *a, **k: {})
+    screener.run()  # nothing is liquid, so every model stock fails
+    assert set(shariah.targets()) <= set(exits.watched())
+    screen(failing=())
+    exits.sync()

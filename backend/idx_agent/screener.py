@@ -88,6 +88,8 @@ def run() -> dict:
                               "max_nd_ebitda": MAX_ND_EBITDA}}
         RESULT.parent.mkdir(exist_ok=True)
         RESULT.write_text(json.dumps(out))
+        from . import exits  # local import: exits imports screener
+        exits.sync()  # pause / resume buys right away, not at the next daily check
         return out
     finally:
         _running.release()
