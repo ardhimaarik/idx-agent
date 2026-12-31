@@ -1,4 +1,5 @@
-"""Stocks that fail the Shariah screener: stop buying, then leave in stages (paper account).
+"""Stocks that fail the Shariah screener, or were replaced in the plan by a much better score (picker.py): stop
+buying, then leave in stages (paper account). "Fails" below covers both.
 
   - fails the latest screen        -> no DCA / reserve buys from then on;
   - still fails CONFIRM_DAYS later -> confirmed, i.e. the next half-yearly screen agrees. One screen can be noise
@@ -46,21 +47,25 @@ def sync() -> list[str]:
         return []
     ran_at = datetime.fromisoformat(screen["ran_at"])
     rows = {r["ticker"]: r for r in screen["rows"]}
+    replaced = shariah.plan().get("replaced", {})
     held = {t for t, sh in bibit.shares_held(bibit.transactions()).items() if sh > 0.5}
     lines = []
     with session() as s:
         have = {w.ticker: w for w in s.exec(select(ExitWatch)).all()}
         for t in sorted(set(shariah.targets()) | set(_long_term_positions()) | held | set(have)):
             fails = rows[t]["fails"] if t in rows else ["not among the liquid DES stocks"]
+            if not fails and t in replaced and replaced[t] in rows:
+                new = replaced[t]
+                fails = [f"replaced by {new}: score {rows[t]['final']:.0f} vs {rows[new]['final']:.0f}"]
             w = have.get(t)
             if not fails:
                 if w:
                     s.delete(w)
-                    lines.append(f"✅ {t} passes the screener again: buying resumes")
+                    lines.append(f"✅ {t} has no exit reason any more")
                 continue
             if w is None:
                 w = ExitWatch(ticker=t, since=ran_at)
-                lines.append(f"⏸ {t} fails the screener ({'; '.join(fails)}): no new buys")
+                lines.append(f"⏸ {t}, no new buys ({'; '.join(fails)})")
             w.reasons = "; ".join(fails)
             s.add(w)
         s.commit()
@@ -102,7 +107,7 @@ def run() -> list[str]:
         if intent is None or now - aware(intent.created_at) > timedelta(days=guards.SELL_INTENT_MAX_AGE_DAYS):
             journal(f"Exit rule: failed two half-yearly screens ({w.reasons}) and trades at or above fair value "
                     f"Rp{fair:,.0f}. A third can be sold after the cooling-off.", ticker=t, kind="sell_intent")
-            lines.append(f"📝 {t}: confirmed screener failure at/above fair value; cooling-off started")
+            lines.append(f"📝 {t}: confirmed exit reason at/above fair value; cooling-off started")
             continue
         last = _last_tranche(t)
         if proposals.pending(side="SELL", kind="EXIT") or (last and now - last < timedelta(days=TRANCHE_DAYS)):

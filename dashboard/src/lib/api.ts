@@ -131,10 +131,17 @@ export type DcaBacktest = {
     ihsg_final: number; ihsg_irr_pct: number | null; dividends: number; reserve: number; max_drawdown_pct: number;
     late_start: Record<string, string>; no_data: string[] };
 };
+export type Criterion = "roe_avg" | "margin" | "roe_now" | "stable" | "growth" | "debt" | "cash" | "cover" | "liquid" | "fair" | "yield";
+export type Pillar = "moat" | "health" | "value";
+export type Scoring = { weights: Record<Criterion, number>; own_bonus: number; strong: number; weak: number; gap: number };
+export type ActionSignal = "sell" | "strong_buy" | "buy" | "wait" | "enough" | "hold" | "stop";
+export type Actions = { source: "bibit" | "paper" | null; rows: { ticker: string; score: number | null; final: number | null; owned: boolean; in_plan: boolean;
+  target_pct: number; held_pct: number; gap_pp: number; zone: "buy" | "fair" | "above fair" | null; signal: ActionSignal }[] };
 export type ScreenRow = {
   ticker: string; name: string; sector: string; market_cap: number | null; value60: number; roe: number | null; pe: number | null;
   nd_ebitda: number | null; dividend_yield: number | null; price: number | null; fair: number | null; buy_below: number | null;
-  discount_pct: number | null; zone: "buy" | "fair" | "above fair" | null; fails: string[]; status: "model" | "watchlist" | "universe" | "new";
+  discount_pct: number | null; zone: "buy" | "fair" | "above fair" | null; fails: string[]; status: "plan" | "watchlist" | "";
+  score: number; final: number; owned: boolean; pillars: Record<Pillar, number | null>; points: Partial<Record<Criterion, number>>; roe_avg: number | null;
 };
 export type ScreenResult = { ran_at: string; des_count: number; priced: number; liquid: number; passed: number; rows: ScreenRow[] };
 export type IntradayBacktest = {
@@ -170,3 +177,9 @@ export type BibitImport = { imported: number; skipped: number; period: string; w
   checks: { section: string; ok: boolean; expected: number[]; parsed: number[] }[] };
 export type HomeStep = { id: string; level: "do" | "know"; view: string; items: string[] };
 export type Home = { steps: HomeStep[]; next: { dca: string; screen: string } };
+export type ScreenFunnel = { stages: { id: "liquid" | "business" | "audit" | "value"; left: number; stopped: string[] }[];
+  zones: Record<"buy" | "fair" | "above fair", number> };
+export type Screen = { running: boolean; result: ScreenResult | null; funnel: ScreenFunnel | null; plan: PickedPlan;
+  scoring: Scoring; defaults: Scoring; pillars: Record<Pillar, Criterion[]> };
+/** Empty object before the first screen. */
+export type PickedPlan = { stocks?: { ticker: string; score: number; final: number; target_pct: number }[]; added?: string[]; removed?: string[]; replaced?: Record<string, string> };

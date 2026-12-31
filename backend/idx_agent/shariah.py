@@ -1,13 +1,14 @@
-"""Shariah universe, sector map and the target model portfolio.
+"""Shariah universe, sector map and the current plan (target weights).
 
-Both live in editable CSV files under backend/plan/ so the user can keep them in sync
-with the OJK Daftar Efek Syariah (DES, reviewed every May and November) and their own
-target weights, without touching code.
+The universe is an editable CSV under backend/plan/, kept in sync with the OJK Daftar Efek Syariah (DES, reviewed
+every May and November). The plan is written by picker.py after every screen (data/plan.json); before the first
+screen it is empty.
 """
 
 from __future__ import annotations
 
 import csv
+import json
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -16,11 +17,18 @@ from .config import BASE_DIR, get_settings
 
 PLAN_DIR = BASE_DIR / "plan"
 UNIVERSE_CSV = PLAN_DIR / "shariah_universe.csv"
-MODEL_CSV = PLAN_DIR / "model_portfolio.csv"
+PLAN_FILE = BASE_DIR / "data" / "plan.json"
 
 BUCKETS = ("core", "defensive", "cyclical", "value")
 BUCKET_LABELS = {"core": "Core Compounders", "defensive": "Defensive Dividend", "cyclical": "Cyclical Growth",
                  "value": "Opportunistic Value", "reserve": "Tactical Reserve", "swing": "Swing satellite", "intraday": "Intraday (paper practice)"}
+
+CYCLICAL_SECTORS = {"Energy", "Basic Materials", "Properties & Real Estate", "Industrials", "Consumer Cyclicals",
+                    "Transportation & Logistic", "Unknown"}
+# Yahoo's sector names -> the IDX names used in the universe file
+IDX_SECTOR = {"Consumer Defensive": "Consumer Non-Cyclicals", "Consumer Cyclical": "Consumer Cyclicals",
+              "Real Estate": "Properties & Real Estate", "Financial Services": "Financials",
+              "Communication Services": "Infrastructure", "Utilities": "Infrastructure"}
 
 # Never eligible regardless of what the CSV says (riba / non-halal core business).
 BLOCKLIST = {
@@ -75,14 +83,8 @@ def _universe_cached(mtime: float) -> dict[str, UniverseRow]:
 
 
 @lru_cache
-def _model_cached(mtime: float) -> tuple[Target, ...]:
-    out = []
-    for r in _rows(MODEL_CSV):
-        b = r["bucket"].strip().lower()
-        if b not in BUCKETS:
-            raise ValueError(f"model_portfolio.csv: unknown bucket {b!r} for {r['ticker']}")
-        out.append(Target(r["ticker"].strip().upper(), b, float(r["target_pct"])))
-    return tuple(out)
+def _plan_cached(path: Path, mtime: float) -> dict:
+    return json.loads(path.read_text()) if mtime else {}
 
 
 def _mtime(p: Path) -> float:
@@ -92,6 +94,11 @@ def _mtime(p: Path) -> float:
 def universe() -> dict[str, UniverseRow]:
     """Reloads automatically when the CSV changes."""
     return _universe_cached(_mtime(UNIVERSE_CSV))
+
+
+def plan() -> dict:
+    """The current plan as picker.py wrote it ({} before the first screen)."""
+    return _plan_cached(PLAN_FILE, _mtime(PLAN_FILE))
 
 
 def long_term_scale() -> float:
@@ -105,7 +112,7 @@ def reserve_target_pct() -> float:
 
 def model_portfolio() -> list[Target]:
     k = long_term_scale()
-    return [Target(t.ticker, t.bucket, t.target_pct * k) for t in _model_cached(_mtime(MODEL_CSV))]
+    return [Target(x["ticker"], x["bucket"], x["target_pct"] * k) for x in plan().get("stocks", [])]
 
 
 def targets() -> dict[str, Target]:
@@ -139,6 +146,11 @@ def sector_of(ticker: str) -> str:
     return row.sector if row else "Unknown"
 
 
+def is_cyclical(ticker: str) -> bool:
+    """Profits swing with the economy or a world price: value on average earnings, ask for a bigger discount."""
+    return sector_of(ticker) in CYCLICAL_SECTORS
+
+
 def bucket_of(ticker: str) -> str | None:
     t = targets().get(ticker.upper())
     return t.bucket if t else None
@@ -147,3 +159,10 @@ def bucket_of(ticker: str) -> str | None:
 def tickers() -> list[str]:
     """All DES-eligible tickers in the universe file."""
     return sorted(t for t, r in universe().items() if r.des and t not in BLOCKLIST)
+
+
+def add_to_universe(ticker: str, name: str, sector: str, review_date: str) -> None:
+    """Make a DES stock tradeable. The caller has checked it against the DES code list."""
+    name, sector = name.replace(",", " "), IDX_SECTOR.get(sector, sector).replace(",", " ")
+    with open(UNIVERSE_CSV, "a") as f:
+        f.write(f"{ticker},{name},{sector},1,0,1,{review_date}\n")

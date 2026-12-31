@@ -61,7 +61,7 @@ def summary() -> dict:
     bt = shariah.bucket_targets()
     for b in (*shariah.BUCKETS, "swing", "intraday", "reserve"):
         mv = pf["reserve"] if b == "reserve" else sum(p["market_value"] for p in pf["positions"] if p["bucket"] == b)
-        if b in ("swing", "intraday") and not mv and not bt.get(b):
+        if b in ("swing", "intraday", "value") and not mv and not bt.get(b):
             continue
         buckets.append({"bucket": b, "label": shariah.BUCKET_LABELS[b], "target_pct": bt.get(b, 0.0),
                         "actual_pct": mv / nav * 100, "value": mv})
@@ -126,7 +126,7 @@ def buy_zone_check() -> list[str]:
         v = valuation.value(t)
         if v.get("zone") != "buy":
             continue
-        rule = "85%" if v["bucket"] in ("core", "defensive") else "70%"
+        rule = "70%" if v["bucket"] == "cyclical" else "85%"
         if reserve._alert_once(f"🟢 {t} entered its buy zone: Rp{v['price']:,.0f} ≤ Rp{v['buy_below']:,.0f} "
                                f"({rule} of fair value Rp{v['fair']:,.0f}, {v['discount_pct']:+.0f}%). "
                                "Check the thesis still holds before adding.", f"{t} entered its buy zone",

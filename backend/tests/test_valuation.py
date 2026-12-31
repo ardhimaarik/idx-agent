@@ -24,8 +24,8 @@ def test_eps_cagr_and_pe_history():
     assert v.pe_history({2023: 100, 2024: -5}, {2023: 1500, 2024: 900}) == {2023: 15.0}
 
 
-def _fake(monkeypatch, eps, ebitda=100.0, net_debt=0.0, ebit=50.0, interest=5.0, price=1000.0, sector="Consumer",
-          fcf=10.0, minority_ni=0.0, bucket="core", eps_ttm=None):
+def _fake(monkeypatch, eps, ebitda=100.0, net_debt=0.0, ebit=50.0, interest=5.0, price=1000.0, sector="Healthcare",
+          fcf=10.0, minority_ni=0.0, eps_ttm=None):
     fin = {"eps": eps, "fcf": {2024: fcf, 2023: fcf, 2022: fcf}, "ebit": {2024: ebit}, "ebitda": {2024: ebitda},
            "interest": {2024: -interest}, "net_debt": {2024: net_debt}, "total_debt": {}, "cash": {}, "shares": {},
            "net_income": {2024: 100.0}, "minority_ni": {2024: -minority_ni},
@@ -35,7 +35,6 @@ def _fake(monkeypatch, eps, ebitda=100.0, net_debt=0.0, ebit=50.0, interest=5.0,
     monkeypatch.setattr(data, "history", lambda t, period="1y": pd.DataFrame({"close": [1000.0] * 3}, index=idx))
     monkeypatch.setattr(data, "quote", lambda t: type("Q", (), {"price": price})())
     monkeypatch.setattr(v.shariah, "sector_of", lambda t: sector)
-    monkeypatch.setattr(v.shariah, "bucket_of", lambda t: bucket)
 
 
 def test_overvaluation_trigger(monkeypatch):
@@ -83,7 +82,7 @@ def test_fair_is_the_lower_of_dcf_and_median_per(monkeypatch):
 
 
 def test_cyclicals_use_average_earnings_and_tiny_earnings_give_no_per_value(monkeypatch):
-    _fake(monkeypatch, {2022: 100.0, 2023: 100.0, 2024: 100.0}, fcf=-1.0, bucket="cyclical", eps_ttm=40.0)
+    _fake(monkeypatch, {2022: 100.0, 2023: 100.0, 2024: 100.0}, fcf=-1.0, sector="Energy", eps_ttm=40.0)
     r = v._value("XXXX")  # PER 10 × average EPS 100, not × the trough 40
     assert r["relative_fair"] == pytest.approx(1000.0) and r["buy_below"] == pytest.approx(700.0)
     _fake(monkeypatch, {2022: 10.0, 2023: 10.0, 2024: 10.0}, fcf=-1.0)  # PER 100 every year

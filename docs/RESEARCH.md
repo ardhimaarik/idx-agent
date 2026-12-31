@@ -42,12 +42,14 @@ Where the deck contradicts itself or its numbers don't add up, the app does this
 |---|---|---|
 | §8.6: Rp15 jt/month at 10% for 20 years → Rp12.3 bn | Overstated. With monthly deposits at a 10% effective yearly return it is about Rp10.8 bn (8%: 8.5, not 9.3; 12%: 13.7, not 16.5). 15 years at 10%: 6.0, not 6.4. | The Simulator computes its own figures. |
 | "Valuation matters at the entry, not the exit", but exit triggers 2 and 7 depend on valuation | Contradiction | Valuation times both buys (skip above fair value) and staged exits (only at or above fair value). It never forces a sale. |
+| A fixed list of 15 stocks | Static: 5 of the 15 failed the screen within months of the deck | The deck is only an example. The plan is rebuilt by every screen from a weighted score (`picker.py`). |
 | Fixed monthly weights | Keeps buying stocks that are above fair value | DCA skips them, for at most 6 months in a row, because a good stock can stay expensive for years and a fair value can be out of date. |
 | No rule for a holding whose quality fades without a dramatic event | Gap between "keep buying" and "thesis broken" | Fails one screen: stop buying. Fails the next half-yearly screen too: leave in thirds. |
 | Trim any stock above 15% | In a small, young portfolio one lot can cross 15% without the stock being a "winner" | Paper account unchanged. For the imported Bibit portfolio the app only suggests pausing buys and letting new money dilute it. |
 
-Known limit: the screener uses the latest ROE, so cyclical stocks bought at the bottom of their cycle (the deck's own case for
-SMGR, BSDE and INCO) can fail it. That is why one failure only pauses buying.
+Known limits: ROE combines the 4-year average with the latest year, so one weak year no longer fails a stock, but SMGR, BSDE
+and INCO (average 3–7%) still do. A tiny equity base (UNVR) inflates ROE; the score caps it at 25%. How the weights
+were tested is in section 6.
 
 ---
 
@@ -198,7 +200,105 @@ SMGR, BSDE and INCO) can fail it. That is why one failure only pauses buying.
 
 ---
 
-## 6. Caveats
+## 6. How the scoring weights and signals were tested (31 December 2026)
+
+The question: which criteria, weights and limits deserve to drive a buy or sell signal? The short answer: **the signals
+lower the chance of a big loss; they are not proven to raise the average return.**
+
+### Data
+- **Test A, prices and dividends, 10 years.** 21 half-yearly dates, May 2016 to June 2026, 45-177 liquid Shariah stocks
+  each (>= Rp5 bn traded per day), 1,928 observations. Outcome: return incl. dividends until the next date.
+- **Test B, all 11 criteria, monthly.** 32 entry months, May 2024 to December 2026, using only annual reports already
+  published on the day (year Y counts from May of Y+1). 28-47 stocks pass the filter per month. Outcomes after 3, 6 and
+  12 months. Yahoo only has 4 fiscal years, so this test cannot go back further.
+- The observations and a script that recomputes the main tables: [scoring-test/](scoring-test/README.md).
+- Source: Yahoo Finance (`yfinance`). IHSG is price only, so it looks about 2-3% a year worse than it was.
+
+### Criteria: does a higher score go with a higher return?
+Rank correlation with the return that followed (0 = no relation; 0.1-0.2 is already good for one criterion).
+
+| Criterion (test B, stocks that pass) | 3 months | 6 months | 12 months |
+|---|---|---|---|
+| Dividend yield | +0.18 | +0.21 | +0.30 |
+| Price vs fair value | +0.07 | +0.11 | +0.22 |
+| Low debt | +0.07 | +0.10 | +0.16 |
+| Margin | +0.04 | +0.06 | +0.12 |
+| Interest cover | +0.06 | +0.06 | +0.08 |
+| ROE latest / 4-year average | 0.00 / -0.02 | +0.02 / -0.01 | +0.04 / +0.01 |
+| Profit to cash / short-term liquidity | -0.02 / -0.01 | -0.03 / -0.03 | -0.02 / -0.09 |
+| Profit growth | -0.06 | -0.07 | -0.16 |
+| Stable margin | -0.08 | -0.13 | -0.13 |
+
+Dividends also held up in test A: +0.10 in 2016-20 and +0.23 in 2021-26.
+
+| Test A, equal weight, 0.4% cost per half year | Per year | Half-years with a loss |
+|---|---|---|
+| Dividend yield 4% or more | +11.7% | 38% |
+| All liquid Shariah stocks | +0.6% | 43% |
+| No dividend | -5.3% | 57% |
+| IHSG (price only) | +0.7% | |
+
+### Weights
+Average 6-month return of 12 stocks picked each month (26 months), with the sector and commodity limits.
+
+| Moat / health / fair value + dividend | All that pass | Pass and not above fair value |
+|---|---|---|
+| Random picks | +4.2% | +5.1% |
+| Older version: 5 criteria, no dividend | +4.2% | +5.1% |
+| 35 / 30 / 27+8 | +5.8% | +4.8% |
+| 25 / 25 / 35+15 | +6.2% | +4.5% |
+| **25 / 25 / 25+25 (used)** | **+6.9%** | **+6.1%** |
+| 20 / 20 / 30+30 | +3.3% | +6.7% |
+| Dividend only | +4.3% | +7.1% |
+
+The differences are about as large as luck (random picks vary by 1.1-2.6 points), so this does not prove 25/25/25+25 is
+the best. It was chosen because it was good in both columns and because half the score rests on the two criteria that
+worked. Moat and health keep half although they did not predict returns here: they are there to avoid fragile companies,
+which a 2.5-year test can't judge. Weights inside a pillar are judgement.
+
+### Signals
+The labels exactly as the app gives them, 6 months later. "Buy" = passes and not above fair value.
+
+| Signal | Cases (stocks) | Median return | Beat IHSG | Fell more than 20% |
+|---|---|---|---|---|
+| Strong buy, score 65+ | 150 (20) | +5.8% | 67% | 3% |
+| Buy, score 45-64 | 148 (26) | +4.2% | 66% | 14% |
+| Too weak for the plan, under 45 | 53 (13) | -2.9% | 45% | 26% |
+| Wait, above fair value | 529 (50) | -5.5% | 53% | 25% |
+| Stop, fails the filter | 2,409 (178) | -7.7% | 49% | 33% |
+
+Resampling whole stocks 3,000 times (90% range):
+- Buy vs stop: big losses 18 to 29 points rarer. Buy vs wait: 9 to 23 points rarer. Strong buy vs buy: 4 to 19 points rarer.
+- **Average return, buy vs stop: +0.1 points (-6 to +6), so no proven difference.** A few stocks outside the plan rose
+  enormously and lift that average. With gains capped at 100% the difference is +6 points (1 to 11).
+- Strong buy vs buy: no proven difference in return, only in risk.
+
+**The sell signal is not validated.** Only 21 cases from 3 stocks met the staged-exit rule (median -19% in the next 6
+months). It applies the owner's rule; the test neither confirms nor rejects it.
+
+### Settings and where they come from
+| Setting | Default | Basis |
+|---|---|---|
+| Weights | 25 / 25 / 25+25 | Tests above, partly judgement |
+| Strong / weak limit | 65 / 45 | The table above; found on the same data |
+| Bonus for stocks you own | 10 | Judgement: switching costs money, but owning a stock doesn't make it better |
+| Gap to replace a plan stock | 15 | Judgement, not tested |
+
+All can be changed on the Screener page, under "Scoring weights". These results only hold for the defaults.
+
+### Limits of these tests
+- Entry months overlap: 26 six-month windows cover little more than two years, about five independent periods, and IHSG
+  mostly fell. That favours cheap dividend payers. Few stocks lie behind each signal, so the ranges above are too narrow.
+- Weights and limits were chosen on the data they are reported on. Expect worse in real use.
+- Today's DES list and today's listed companies were used for the past (survivorship). 68 mostly small stocks have no
+  statements on Yahoo; reports may have been restated since.
+- Yahoo has no revenue for the Shariah banks, so they are scored without margins. The test gave them 0 for these.
+- Trend was tested but not used: stocks more than 30% below their 200-day average did badly in 2021-26 but not in 2016-20.
+- The real check is forward: the signals should be compared with IHSG from now on, without changing the weights.
+
+---
+
+## 7. Caveats
 - The YouTube content was read from playlist listings and lead-video transcripts, not every video.
 - Phoenix pages read: dashboard, home, alerts, smart alerts, algo bots, FII/DII. Pricing and the rest were not read.
 - QuantTradingOS and FounderOS claims come from READMEs and docs. Several are marked unverified, or placeholders in the code.

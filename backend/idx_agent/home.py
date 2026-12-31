@@ -11,7 +11,8 @@ from datetime import date, timedelta
 PAUSED = ("exit_watch", "exit_wait", "overweight", "pause")
 
 
-def next_steps(plan: dict, bibit: dict, screen: dict | None, health_errors: list[str]) -> list[dict]:
+def next_steps(plan: dict, bibit: dict, screen: dict | None, changes: list[str],
+               health_errors: list[str]) -> list[dict]:
     held: dict[str, list[str]] = {}
     for p in bibit.get("positions", []):
         held.setdefault(p["status"]["action"], []).append(p["ticker"])
@@ -28,16 +29,13 @@ def next_steps(plan: dict, bibit: dict, screen: dict | None, health_errors: list
     add("bibit_des", "do", "bibit", held.get("des_exit", []))
     add("proposals", "do", "proposals", [n] if n else [])
     add("dca", "do", "plan", [1] if dca_due else [])
-    add("screen", "do", "screener", [] if screen else [1])
+    add("screen", "do", "screener", [] if screen and any(h["in_model"] for h in plan["holdings"]) else [1])
     add("bibit_years", "do", "bibit", bibit.get("missing_years", []))
     add("bibit_exit", "do", "bibit", held.get("exit_tranche", []))
     add("plan_paused", "know", "plan", [h["ticker"] for h in plan["holdings"] if h["buy_pause"]])
     add("bibit_pause", "know", "bibit", sorted(t for a in PAUSED for t in held.get(a, [])))
     add("bibit_outside", "know", "bibit", held.get("not_in_plan", []))
-    owned = {p["ticker"] for p in bibit.get("positions", [])}
-    add("candidates", "know", "screener", [r["ticker"] for r in (screen or {}).get("rows", [])
-                                           if not r["fails"] and r["zone"] == "buy" and r["status"] in ("new", "universe")
-                                           and r["ticker"] not in owned])
+    add("plan_changed", "know", "screener", changes)
     add("bibit_import", "know", "bibit", [1] if bibit["empty"] else [])
     return out
 

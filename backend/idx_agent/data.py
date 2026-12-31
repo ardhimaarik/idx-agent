@@ -157,7 +157,8 @@ def _row(df: pd.DataFrame, *names: str) -> dict[int, float]:
     return {}
 
 
-MONEY_ROWS = ("eps", "fcf", "ebit", "ebitda", "interest", "net_debt", "total_debt", "cash", "net_income", "minority_ni")
+MONEY_ROWS = ("eps", "fcf", "ebit", "ebitda", "interest", "net_debt", "total_debt", "cash", "net_income", "minority_ni",
+              "equity", "revenue", "op_cash", "cur_assets", "cur_debts")
 
 
 def to_idr(fin: dict, rate: float) -> dict:
@@ -190,12 +191,15 @@ def financials(ticker: str) -> dict:
         ebit = _row(inc, "EBIT")
         dep = _row(inc, "Reconciled Depreciation")
         ebitda = _row(inc, "Normalized EBITDA", "EBITDA") or {y: ebit[y] + dep.get(y, 0.0) for y in ebit}
+        capex = _row(cf, "Capital Expenditure")  # negative; IDX companies rarely have an "Operating Cash Flow" row
         fin = {
             "eps": _row(inc, "Diluted EPS", "Basic EPS"), "fcf": _row(cf, "Free Cash Flow"),
             "ebit": ebit, "ebitda": ebitda, "interest": _row(inc, "Interest Expense"),
             "net_debt": _row(bs, "Net Debt"), "total_debt": _row(bs, "Total Debt"),
             "cash": _row(bs, "Cash And Cash Equivalents"), "shares": _row(bs, "Ordinary Shares Number"),
-            "net_income": _row(inc, "Net Income"), "minority_ni": _row(inc, "Minority Interests"),
+            "revenue": _row(inc, "Total Revenue"), "op_cash": {y: v - capex.get(y, 0.0) for y, v in _row(cf, "Free Cash Flow").items()},
+            "cur_assets": _row(bs, "Current Assets"), "cur_debts": _row(bs, "Current Liabilities"),
+            "net_income": _row(inc, "Net Income"), "equity": _row(bs, "Stockholders Equity", "Common Stock Equity"), "minority_ni": _row(inc, "Minority Interests"),
             "eps_ttm": info.get("trailingEps"), "shares_out": info.get("sharesOutstanding"),
         }
         cur = info.get("financialCurrency") or "IDR"

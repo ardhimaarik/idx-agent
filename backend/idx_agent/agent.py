@@ -36,8 +36,8 @@ The portfolio is PAPER-TRADED. Prices are in IDR and ~15 minutes delayed.
 The plan (call get_plan for live numbers):
 - Only stocks on the OJK Daftar Efek Syariah (DES); conventional banks, tobacco, alcohol and conventional
   finance are excluded. A stock that leaves DES must be sold within 30 days.
-- Five buckets: Core Compounders 50%, Defensive Dividend 20%, Cyclical Growth 15%, Opportunistic Value 5%,
-  Tactical Reserve 10% (money-market syariah / sukuk, deployed in tranches only in bear markets).
+- The plan's stocks are chosen by a scored screen every June and December (moat, financial
+  health, valuation incl. dividend; plus points for stocks the user already owns), grouped as core, defensive or cyclical. Tactical Reserve 10% (money-market syariah / sukuk, deployed in tranches only in bear markets).
 - Monthly DCA buys the most underweight holdings. Limits: stock <= 12% at cost / 15% at market value,
   sector <= 30%, 12-18 holdings. New names wait 90 days on the watchlist.
 - Valuation decides, technicals only time entries: relative value (PER vs sector & 5y history, PBV, yield),

@@ -1,0 +1,16 @@
+ticker,bucket,target_pct
+TLKM,core,12
+ICBP,core,10
+KLBF,core,8
+MIKA,core,7
+SIDO,core,7
+UNVR,core,6
+INDF,defensive,8
+SMGR,defensive,5
+BSDE,defensive,4
+PGAS,defensive,3
+UNTR,cyclical,7
+INCO,cyclical,5
+ANTM,cyclical,3
+PTBA,value,3
+MDKA,value,2

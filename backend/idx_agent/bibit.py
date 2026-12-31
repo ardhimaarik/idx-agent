@@ -255,19 +255,20 @@ ACTIONS = {
     "des_exit": "Off the DES list: the deck says exit within 30 days, orderly",
     "exit_tranche": "Failed two half-yearly screens and is at/above fair value: a 1/3 exit tranche fits your rule",
     "exit_wait": "Failed two half-yearly screens but is below fair value: no new buys; your rule waits for fair value",
-    "exit_watch": "Fails the latest screener: no new buys. Selling is only considered if the next screen fails too",
+    "exit_watch": "Fails the latest screener, or was replaced by a much better score: no new buys. Selling is only considered if the next screen fails too",
     "overweight": "Over 15% of your stocks: no new buys, let new money dilute it",
     "pause": "Above fair value: pause new buys, keep holding",
     "keep": "In your plan and passes the screener",
-    "not_in_plan": "Passes the screener but is not in your model portfolio: no new buys under the plan",
+    "not_in_plan": "Passes the screener but is is not in the plan: hold, no new buys",
 }
 
 
 def status(*, des: bool, screen: str, confirmed: bool, in_model: bool, zone: str | None, weight_pct: float) -> dict:
-    """screen: pass | fail | not liquid | unknown (no screen run yet). confirmed: failed two half-yearly screens."""
+    """screen: pass | fail | not liquid | replaced (in the plan) | unknown (no screen yet).
+    confirmed: failed two half-yearly screens."""
     if not des:
         a = "des_exit"
-    elif screen in ("fail", "not liquid"):
+    elif screen in ("fail", "not liquid", "replaced"):
         a = "exit_watch" if not confirmed else "exit_tranche" if zone == "above fair" else "exit_wait"
     elif not in_model:
         a = "not_in_plan"
@@ -314,8 +315,10 @@ def summary() -> dict:
         val = valuation.value(t)
         sr = screened.get(t)
         scr = "unknown" if screen is None else ("pass" if sr and not sr["fails"] else "fail" if sr else "not liquid")
+        if scr == "pass" and t in failing:
+            scr = "replaced"
         b.update(zone=val.get("zone"), fair=val.get("fair"), in_model=t in targets,
-                 des=None if des is None else t in des, screen=scr, screen_fails=sr["fails"] if sr else [],
+                 des=None if des is None else t in des, screen=scr, screen_fails=[failing[t].reasons] if scr == "replaced" else sr["fails"] if sr else [],
                  target_pct=targets[t].target_pct / total_target * 100 if t in targets else 0.0)
         b["status"] = status(des=b["des"] is not False, screen=scr, in_model=b["in_model"], zone=b["zone"],
                              weight_pct=b["weight_pct"], confirmed=t in failing and exits.confirmed(

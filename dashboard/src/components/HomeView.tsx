@@ -1,9 +1,10 @@
 "use client";
 
 import { ArrowRight, CircleCheck } from "lucide-react";
-import { num, pct, rp, tone, type BibitSummary, type Home, type HomeStep, type Performance, type Plan, type ScreenResult, type Simulation } from "@/lib/api";
+import { num, pct, rp, tone, type Actions, type BibitSummary, type Home, type HomeStep, type Performance, type Plan, type ScreenResult, type Simulation } from "@/lib/api";
 import { LangToggle, useLang, type Lang } from "./lang";
 import { useLoad } from "./PlanViews";
+import { ActionTable } from "./Ranking";
 import type { View } from "./Terminal";
 import { Btn, Panel } from "./ui";
 
@@ -36,8 +37,8 @@ const STEPS: Record<string, { title: T; why: T; button: T }> = {
     button: { en: "Open Plan → Run DCA", id: "Buka Plan → Run DCA" },
   },
   screen: {
-    title: { en: "Run the first screen", id: "Jalankan screener pertama" },
-    why: { en: "It checks which Shariah stocks are healthy enough for the plan. It takes a few minutes.", id: "Mengecek saham syariah mana yang cukup sehat untuk rencana. Butuh beberapa menit." },
+    title: { en: "Run the screener to build your plan", id: "Jalankan screener untuk membentuk rencana" },
+    why: { en: "It scores the Shariah stocks and picks the best 12. Until then there is nothing to buy. It takes a few minutes.", id: "Memberi skor saham syariah dan memilih 12 terbaik. Sebelum itu belum ada yang dibeli. Butuh beberapa menit." },
     button: { en: "Open Screener", id: "Buka Screener" },
   },
   bibit_import: {
@@ -70,9 +71,9 @@ const STEPS: Record<string, { title: T; why: T; button: T }> = {
     why: { en: "They pass the screener, so there is no exit signal. The plan just doesn't add to them.", id: "Lolos screener, jadi tidak ada sinyal keluar. Rencana hanya tidak menambahnya." },
     button: { en: "Compare", id: "Bandingkan" },
   },
-  candidates: {
-    title: { en: "Pass the screener and look cheap: {x}", id: "Lolos screener dan terlihat murah: {x}" },
-    why: { en: "Not in your plan. Putting one on the watchlist starts a 90-day wait; nothing is bought.", id: "Tidak ada di rencana. Memasukkannya ke watchlist memulai masa tunggu 90 hari; tidak ada yang dibeli." },
+  plan_changed: {
+    title: { en: "The last screen changed the plan: {x}", id: "Screener terakhir mengubah rencana: {x}" },
+    why: { en: "+ came in, − went out. A stock leaves when it fails the check or another scores much higher. Leaving means no new buys, not an immediate sale.", id: "+ masuk, − keluar. Saham keluar kalau gagal cek atau ada yang skornya jauh lebih tinggi. Keluar artinya tidak dibeli lagi, bukan langsung dijual." },
     button: { en: "Open Screener", id: "Buka Screener" },
   },
 };
@@ -139,6 +140,7 @@ export function HomeView({ tick, go }: { tick: number; go: Go }) {
   const [plan] = useLoad<Plan>("/plan", tick);
   const [bibit] = useLoad<BibitSummary>("/bibit", tick);
   const [screen] = useLoad<{ result: ScreenResult | null }>("/screen", tick);
+  const [actions] = useLoad<Actions>("/actions", tick);
   const [perf] = useLoad<Performance>("/performance", tick);
   const [sim] = useLoad<Simulation>("/simulate?years=20", 0);
 
@@ -160,6 +162,8 @@ export function HomeView({ tick, go }: { tick: number; go: Go }) {
 
       {home ? <NextSteps home={home} lang={lang} go={go} />
         : <Panel title={t("To do now", "Lakukan sekarang")}><p className="text-sm text-muted">{homeErr ?? t("Checking your plan and prices… the first time can take a minute.", "Mengecek rencana dan harga… pertama kali bisa sampai satu menit.")}</p></Panel>}
+
+      {actions && actions.rows.length > 0 && <Panel title={t("Signal per stock", "Sinyal per saham")}><ActionTable actions={actions} lang={lang} /></Panel>}
 
       <section>
         <h2 className="mb-3 font-semibold">{t("How it all connects", "Bagaimana semuanya terhubung")}</h2>

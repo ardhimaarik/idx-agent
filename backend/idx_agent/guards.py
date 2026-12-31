@@ -115,6 +115,8 @@ def bucket_cap(ctx: GuardContext) -> str | None:
 def holdings_count(ctx: GuardContext) -> str | None:
     if ctx.intent.side != "BUY" or ctx.held():
         return None
+    if ctx.intent.ticker in shariah.targets():
+        return None  # the plan has its own size limit; stocks that left it must not block its buys
     cap = get_settings().max_holdings
     n = len(ctx.portfolio["positions"])
     if n >= cap:
@@ -123,7 +125,7 @@ def holdings_count(ctx: GuardContext) -> str | None:
 
 
 def quarantine(ctx: GuardContext) -> str | None:
-    """New names outside the model portfolio must wait on the watchlist (90-day rule)."""
+    """New names outside the plan must wait on the watchlist (90-day rule)."""
     if ctx.intent.side != "BUY" or ctx.held() or ctx.intent.ticker in shariah.targets():
         return None
     if ctx.intent.bucket in SATELLITE_BUCKETS:
@@ -132,8 +134,8 @@ def quarantine(ctx: GuardContext) -> str | None:
     with session() as s:
         w = s.get(WatchItem, ctx.intent.ticker)
     if w is None:
-        return (f"{ctx.intent.ticker} is not in the model portfolio: add it to the watchlist and wait "
-                f"{days} days (or add it to plan/model_portfolio.csv)")
+        return (f"{ctx.intent.ticker} is not in the plan: add it to the watchlist and wait "
+                f"{days} days")
     waited = (ctx.now - aware(w.added_at)).days
     if waited < days:
         return f"{ctx.intent.ticker} has been on the watchlist {waited} days; quarantine is {days} days"

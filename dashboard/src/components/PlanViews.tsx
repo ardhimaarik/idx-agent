@@ -211,8 +211,8 @@ export function PlanView({ tick, run, busy, openStock }: { tick: number; run: Ru
         </div>
         <p className="mt-3 text-xs text-muted">
           Limits: stock ≤ {plan.limits.max_stock_cost_pct}% at cost / {plan.limits.max_stock_mv_pct}% at market · sector ≤ {plan.limits.max_sector_pct}% ·
-          bucket ≤ {plan.limits.max_bucket_pct}% · {plan.limits.sell_cooldown_days}-day sell cooling-off · {plan.limits.quarantine_days}-day quarantine for new names.
-          Edit targets in <code>backend/plan/model_portfolio.csv</code>.
+          bucket ≤ {plan.limits.max_bucket_pct}% · {plan.limits.sell_cooldown_days}-day sell cooling-off · {plan.limits.quarantine_days}-day quarantine for names outside the plan.
+          The stocks and targets come from the last screen (Screener page).
         </p>
       </Panel>
 

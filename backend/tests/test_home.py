@@ -6,7 +6,7 @@ from idx_agent import home
 
 
 def plan(**kw):
-    base = {"pending_proposals": 0, "holdings": [], "dca": {"this_month_done": True, "last_month": "2027-01",
+    base = {"pending_proposals": 0, "holdings": [{"ticker": "TLKM", "buy_pause": "", "in_model": True}], "dca": {"this_month_done": True, "last_month": "2027-01",
                                                              "business_day": 2, "window_days": 5}}
     return base | kw
 
@@ -20,8 +20,8 @@ SCREEN = {"rows": []}
 EMPTY = {"empty": True}
 
 
-def steps(p=None, b=EMPTY, s=SCREEN, errors=()):
-    return {x["id"]: x for x in home.next_steps(p or plan(), b, s, list(errors))}
+def steps(p=None, b=EMPTY, s=SCREEN, errors=(), changes=()):
+    return {x["id"]: x for x in home.next_steps(p or plan(), b, s, list(changes), list(errors))}
 
 
 def test_nothing_to_do():
@@ -49,18 +49,19 @@ def test_bibit_statuses_are_grouped():
 
 
 def test_to_do_comes_before_to_know_and_most_urgent_first():
-    p = plan(pending_proposals=8, holdings=[{"ticker": "SMGR", "buy_pause": "fails the screener"}])
-    got = home.next_steps(p, bibit(("AAAA", "des_exit"), ("GGGG", "not_in_plan")), None, ["Prices"])
+    p = plan(pending_proposals=8, holdings=[{"ticker": "SMGR", "buy_pause": "fails the screener", "in_model": True}])
+    got = home.next_steps(p, bibit(("AAAA", "des_exit"), ("GGGG", "not_in_plan")), None, [], ["Prices"])
     assert [x["id"] for x in got] == ["health", "bibit_des", "proposals", "screen", "plan_paused", "bibit_outside"]
 
 
-def test_candidates_are_cheap_passing_stocks_outside_the_plan():
-    s = {"rows": [{"ticker": "AAAA", "fails": [], "status": "new", "zone": "buy"},
-                  {"ticker": "BBBB", "fails": ["ROE"], "status": "new", "zone": "buy"},
-                  {"ticker": "CCCC", "fails": [], "status": "model", "zone": "buy"},
-                  {"ticker": "DDDD", "fails": [], "status": "universe", "zone": "above fair"}]}
-    assert steps(s=s)["candidates"]["items"] == ["AAAA"]
-    assert "candidates" not in steps(s=s, b=bibit(("AAAA", "not_in_plan")))  # already owned
+def test_plan_changes_are_shown():
+    assert steps(changes=["+AAAA", "−BBBB"])["plan_changed"]["items"] == ["+AAAA", "−BBBB"]
+    assert "plan_changed" not in steps()
+
+
+def test_without_a_plan_the_first_step_is_to_screen():
+    held_only = [{"ticker": "TLKM", "buy_pause": "", "in_model": False}]
+    assert "screen" in steps(plan(holdings=held_only))
 
 
 def test_calendar():

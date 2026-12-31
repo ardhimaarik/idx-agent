@@ -1,12 +1,12 @@
-"""Long-term Shariah screener: which DES stocks are worth putting on the watchlist?
+"""Long-term Shariah screener: which DES stocks are good enough for the plan?
 
 Stage 1 (fast, one batch download): every DES stock with ≥ MIN_VALUE60 average daily traded value.
 Stage 2 (slow, ~3 s per stock): fundamentals + the valuation model, then these filters:
-  - market cap ≥ MIN_MCAP;  ROE ≥ MIN_ROE;  a fair value from the valuation model;
+  - market cap ≥ MIN_MCAP;  ROE ≥ MIN_ROE (4-year average and latest, combined);  a fair value;
   - non-banks: free cash flow positive in ≥ 3 of the last 4 years; net debt/EBITDA ≤ MAX_ND_EBITDA
     (stricter than the 4× DEBT exit trigger).
-Passing stocks are ranked cheapest vs fair value first. Nothing is bought or watched automatically: you pick
-candidates for the 90-day watchlist. Runs twice a year after the DES update (June, December) or on demand.
+Passing stocks get a weighted score and the best ones become the plan (picker.py). Orders still need approval.
+Runs twice a year after the DES update (June, December) or on demand.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import threading
 
-from . import data, shariah, valuation
+from . import data, picker, shariah, valuation
 from .config import BASE_DIR
 from .db import WatchItem, now_wib, session, watchlist
 
@@ -27,6 +27,20 @@ RESULT = BASE_DIR / "data" / "screen.json"
 _running = threading.Lock()
 
 
+def roe_average(fin: dict) -> float | None:
+    """Mean of net income / equity over the last 4 fiscal years (needs at least 2)."""
+    ni, eq = fin.get("net_income", {}), fin.get("equity", {})
+    years = sorted((y for y in ni if eq.get(y, 0) > 0), reverse=True)[:4]
+    return sum(ni[y] / eq[y] for y in years) / len(years) if len(years) >= 2 else None
+
+
+def roe_combined(now: float | None, avg: float | None) -> float | None:
+    """70% average, 30% latest ROE; one of them alone if the other is missing."""
+    if now is None or avg is None:
+        return now if avg is None else avg
+    return 0.7 * avg + 0.3 * now
+
+
 def evaluate(info: dict, fin: dict, val: dict, value60: float, bank: bool) -> list[str]:
     """Reasons the stock fails the long-term screen ([] = passes)."""
     fails = []
@@ -35,7 +49,7 @@ def evaluate(info: dict, fin: dict, val: dict, value60: float, bank: bool) -> li
     mcap = info.get("marketCap") or 0
     if mcap < MIN_MCAP:
         fails.append(f"market cap Rp{mcap / 1e12:.1f} T < {MIN_MCAP / 1e12:g} T")
-    roe = info.get("returnOnEquity")
+    roe = roe_combined(info.get("returnOnEquity"), roe_average(fin))
     if roe is None or roe < MIN_ROE:
         fails.append(f"ROE {'n/a' if roe is None else f'{roe * 100:.0f}%'} < {MIN_ROE * 100:.0f}%")
     if not bank:
@@ -50,9 +64,23 @@ def evaluate(info: dict, fin: dict, val: dict, value60: float, bank: bool) -> li
     return fails
 
 
+# evaluate()'s reasons, grouped into the stages the wizard explains. A stock stops at the first stage it fails.
+STAGES = (("liquid", ("traded value",)), ("business", ("market cap", "ROE")),
+          ("audit", ("free cash flow", "net debt/EBITDA")), ("value", ("no fair value",)))
+
+
+def funnel(rows: list[dict]) -> dict:
+    """How many screened stocks are left after each stage, who stopped where, and today's price zones of the rest."""
+    left, stages = rows, []
+    for name, prefixes in STAGES:
+        stopped = [r["ticker"] for r in left if any(f.startswith(prefixes) for f in r["fails"])]
+        left = [r for r in left if r["ticker"] not in stopped]
+        stages.append({"id": name, "left": len(left), "stopped": stopped})
+    return {"stages": stages, "zones": {z: sum(r["zone"] == z for r in left) for z in ("buy", "fair", "above fair")}}
+
+
 def rank(rows: list[dict]) -> list[dict]:
-    return sorted(rows, key=lambda r: (bool(r["fails"]), r.get("discount_pct") if r.get("discount_pct") is not None
-                                       else 1e9))
+    return sorted(rows, key=lambda r: (bool(r["fails"]), -r["final"]))
 
 
 def des_codes() -> list[str]:
@@ -67,30 +95,59 @@ def run() -> dict:
         hist = data.history_many(codes, period="3mo")
         value60 = {t: float((df["close"] * df["volume"]).tail(60).mean()) for t, df in hist.items()}
         liquid = sorted((t for t, v in value60.items() if v >= MIN_VALUE60), key=lambda t: -value60[t])
-        uni, model, watched = shariah.universe(), set(shariah.targets()), set(watchlist())
+        uni = shariah.universe()
         rows = []
         for t in liquid:
             info, fin, val = data.fundamentals(t), data.financials(t), valuation.value(t)
             bank = "bank" in str(info.get("industry") or "").lower() or shariah.sector_of(t) == "Financials"
-            rows.append({
+            row = {
                 "ticker": t, "name": info.get("longName") or (uni[t].name if t in uni else ""),
-                "sector": info.get("sector") or shariah.sector_of(t), "market_cap": info.get("marketCap"),
+                "sector": info.get("sector") or shariah.sector_of(t),
+                "industry": info.get("industry"), "bank": bank, "roe_avg": roe_average(fin),
+                "eps_growth": valuation.eps_cagr(fin.get("eps", {})), "market_cap": info.get("marketCap"),
                 "value60": value60[t], "roe": info.get("returnOnEquity"), "pe": val.get("pe_now"),
                 "nd_ebitda": val.get("nd_ebitda"), "dividend_yield": info.get("dividendYield"), "price": val.get("price"),
                 "fair": val.get("fair"), "buy_below": val.get("buy_below"), "discount_pct": val.get("discount_pct"),
                 "zone": val.get("zone"), "fails": evaluate(info, fin, val, value60[t], bank),
-                "status": "model" if t in model else "watchlist" if t in watched else
-                          "universe" if t in uni else "new",
-            })
+            }
+            row["points"] = picker.points(info, fin, val, bank, row["roe_avg"], row["eps_growth"])
+            rows.append(row)
         out = {"ran_at": now_wib().isoformat(), "des_count": len(codes), "priced": len(hist), "liquid": len(liquid),
-               "passed": sum(not r["fails"] for r in rows), "rows": rank(rows),
+               "passed": sum(not r["fails"] for r in rows), "rows": rows, "criteria": list(picker.SCALES),
                "thresholds": {"min_value60": MIN_VALUE60, "min_mcap": MIN_MCAP, "min_roe": MIN_ROE,
                               "max_nd_ebitda": MAX_ND_EBITDA}}
-        RESULT.parent.mkdir(exist_ok=True)
-        RESULT.write_text(json.dumps(out))
-        from . import exits  # local import: exits imports screener
-        exits.sync()  # pause / resume buys right away, not at the next daily check
-        return out
+        return _finish(out)
+    finally:
+        _running.release()
+
+
+def _finish(out: dict, fresh: bool = False) -> dict:
+    """Score, rank, rebuild the plan, save, and update which stocks may be bought."""
+    from . import bibit, exits  # local import: both import screener
+    owned = {t for t, sh in bibit.shares_held(bibit.transactions()).items() if sh > 0.5}
+    picker.score_rows(out["rows"], owned, picker.config())
+    out["rows"] = rank(out["rows"])
+    uni, watched = shariah.universe(), set(watchlist())
+    if picker.rebuild(out, owned, fresh):
+        for r in out["rows"]:
+            if r["ticker"] in shariah.targets() and r["ticker"] not in uni:  # from the DES list, so eligible
+                shariah.add_to_universe(r["ticker"], r["name"] or r["ticker"], r["sector"], f"{now_wib():%Y-%m-%d}")
+    for r in out["rows"]:
+        r["status"] = "plan" if r["ticker"] in shariah.targets() else "watchlist" if r["ticker"] in watched else ""
+    RESULT.parent.mkdir(exist_ok=True)
+    RESULT.write_text(json.dumps(out))
+    exits.sync()
+    return out
+
+
+def rescore(fresh: bool = False) -> None:
+    """Rank the last screen again after the weights or the Bibit portfolio changed. No download."""
+    if not _running.acquire(blocking=False):
+        return  # a running screen reads the new settings when it finishes
+    try:
+        out = last()
+        if out:
+            _finish(out, fresh)
     finally:
         _running.release()
 
@@ -103,16 +160,23 @@ def run_background() -> bool:
 
 
 def last() -> dict | None:
-    return json.loads(RESULT.read_text()) if RESULT.exists() else None
+    """The latest result; None if there is none, or it predates the current criteria (then a new screen is needed)."""
+    out = json.loads(RESULT.read_text()) if RESULT.exists() else {}
+    return out if out.get("criteria") == list(picker.SCALES) else None
 
 
-def summary(out: dict, top: int = 10) -> str:
+def summary(out: dict, top: int = 5) -> str:
     passed = [r for r in out["rows"] if not r["fails"]]
     lines = [f"🔍 Shariah screen: {out['passed']} of {out['liquid']} liquid DES stocks pass "
-             f"({out['des_count']} on the DES). Cheapest vs fair value:"]
-    lines += [f"• {r['ticker']} {r['discount_pct']:+.0f}% vs fair, ROE {r['roe'] * 100:.0f}% [{r['status']}]"
-              for r in passed[:top]]
-    lines.append("Pick candidates for the 90-day watchlist on the Screener tab; nothing is bought automatically.")
+             f"({out['des_count']} on the DES)."]
+    p = shariah.plan()
+    lines.append(f"Plan ({len(p.get('stocks', []))} stocks, score out of 100): "
+                 + ", ".join(f"{x['ticker']} {x['final']:.0f}" for x in p.get("stocks", [])))
+    if p.get("added") or p.get("removed"):
+        lines.append(f"In: {', '.join(p['added']) or 'none'} · Out: {', '.join(p['removed']) or 'none'}")
+    others = [r for r in passed if r["ticker"] not in shariah.targets()][:top]
+    lines.append("Best outside the plan: " + ", ".join(f"{r['ticker']} {r['final']:.0f}" for r in others))
+    lines.append("Nothing is bought until the monthly DCA proposes it and you approve.")
     return "\n".join(lines)
 
 
@@ -124,10 +188,8 @@ def watch(ticker: str) -> str:
     added = ""
     if t not in shariah.universe():
         info = data.fundamentals(t)
-        name = str(info.get("longName") or t).replace(",", " ")
-        sector = str(info.get("sector") or "Unknown").replace(",", " ")
-        with open(shariah.UNIVERSE_CSV, "a") as f:
-            f.write(f"{t},{name},{sector},1,0,1,{now_wib():%Y-%m-%d}\n")
+        shariah.add_to_universe(t, str(info.get("longName") or t), str(info.get("sector") or "Unknown"),
+                                f"{now_wib():%Y-%m-%d}")
         added = " and to the Shariah universe (des=1 from the OJK list; check jii70 by hand)"
     with session() as s:
         if s.get(WatchItem, t) is None:  # keep an existing entry's date: the 90-day clock must not restart

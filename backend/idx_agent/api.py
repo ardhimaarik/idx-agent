@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlmodel import Session, select
 
-from . import (agent, bibit, broker, corporate_actions, data, dca, dca_backtest, intraday, performance, des_sync, engine, envfile, health, home, plan, proposals, reserve, scheduler, shariah,
+from . import (actions, agent, bibit, broker, corporate_actions, data, dca, dca_backtest, intraday, performance, picker, des_sync, engine, envfile, health, home, plan, proposals, reserve, scheduler, shariah,
                research_refresh, research_score, screener, simulate, telegram_bot, valuation)
 from .config import get_settings
 from .db import (Alert, EquitySnapshot, JournalEntry, Order, Research, Signal, WatchItem, engine as db_engine,
@@ -124,12 +124,49 @@ def backtest_dca(years: int = 10):
 
 @app.get("/api/screen")
 def screen_last():
-    return {"running": screener._running.locked(), "result": screener.last()}
+    result = screener.last()
+    return {"running": screener._running.locked(), "result": result,
+            "funnel": screener.funnel(result["rows"]) if result else None,
+            "plan": shariah.plan(), "scoring": picker.config(), "defaults": picker.DEFAULTS,
+            "pillars": picker.PILLARS}
 
 
 @app.post("/api/screen/run")
 def screen_run():
     return {"started": screener.run_background()}
+
+
+class ScoringIn(BaseModel):
+    weights: dict[str, float]
+    own_bonus: float
+    strong: float
+    weak: float
+    gap: float
+
+
+@app.put("/api/scoring")
+def scoring_save(body: ScoringIn):
+    """Save the weights and rank the last screen again. The plan is chosen from scratch with the new settings."""
+    old = picker.config()
+    try:
+        picker.save_config(body.model_dump())
+        screener.rescore(fresh=True)
+    except ValueError as e:
+        picker.save_config(old)
+        raise HTTPException(400, str(e)) from e
+    return screen_last()
+
+
+@app.delete("/api/scoring")
+def scoring_reset():
+    picker.save_config(None)
+    screener.rescore(fresh=True)
+    return screen_last()
+
+
+@app.get("/api/actions")
+def action_signals():
+    return actions.signals()
 
 
 @app.post("/api/screen/{ticker}/watch")
@@ -148,6 +185,7 @@ async def bibit_import(request: Request):
         raise HTTPException(400, "Not a PDF file")
     parsed = bibit.parse_pdf(body)
     saved = bibit.store(parsed["rows"])
+    screener.rescore()  # ranking 2 depends on what you own
     return {**saved, "period": parsed["period"], "checks": parsed["checks"], "warnings": parsed["warnings"]}
 
 
@@ -158,14 +196,18 @@ def bibit_summary():
 
 @app.delete("/api/bibit")
 def bibit_clear():
-    return {"deleted": bibit.clear()}
+    deleted = bibit.clear()
+    screener.rescore()
+    return {"deleted": deleted}
 
 
 @app.get("/api/home")
 def home_page():
     """Next steps and dates for the Home page and the first-run wizard."""
     errors = [c["name"] for c in health.report()["checks"] if c["status"] == "error"]
-    return {"steps": home.next_steps(plan.summary(), bibit.summary(), screener.last(), errors),
+    p = shariah.plan()
+    changes = [f"+{t}" for t in p.get("added", [])] + [f"−{t}" for t in p.get("removed", [])]
+    return {"steps": home.next_steps(plan.summary(), bibit.summary(), screener.last(), changes, errors),
             "next": home.next_dates(now_wib().date())}
 
 

@@ -1,0 +1,128 @@
+"use client";
+
+import { useState } from "react";
+import { api, num, type Actions, type ActionSignal, type Criterion, type Pillar, type Screen, type Scoring } from "@/lib/api";
+import type { Lang } from "./lang";
+import { Badge, Btn, Panel } from "./ui";
+import { ZONE_CLS } from "./ValueViews";
+
+type T = Record<Lang, string>;
+export const PILLAR: Record<Pillar, T> = {
+  moat: { en: "Moat", id: "Moat" }, health: { en: "Financial health", id: "Kesehatan" }, value: { en: "Valuation", id: "Valuasi" },
+};
+export const CRITERION: Record<Criterion, T> = {
+  roe_avg: { en: "ROE, 4-year average", id: "ROE rata-rata 4 tahun" }, margin: { en: "Profit margin", id: "Margin laba" },
+  roe_now: { en: "ROE, latest", id: "ROE terakhir" }, stable: { en: "Stable margin", id: "Margin stabil" }, growth: { en: "Profit growth", id: "Pertumbuhan laba" },
+  debt: { en: "Low debt", id: "Utang rendah" }, cash: { en: "Profit turns into cash", id: "Laba jadi kas" }, cover: { en: "Can pay its interest", id: "Mampu bayar bunga" },
+  liquid: { en: "Can pay short-term bills", id: "Mampu bayar utang jangka pendek" }, fair: { en: "Price vs fair value", id: "Harga vs nilai wajar" }, yield: { en: "Dividend", id: "Dividen" },
+};
+// not the zone names: "buy" next to a "hold" signal would contradict it
+const PRICE = { buy: { en: "cheap", id: "murah" }, fair: { en: "fair", id: "wajar" }, "above fair": { en: "expensive", id: "mahal" } };
+const PILLARS = Object.keys(PILLAR) as Pillar[];
+const SIGNAL: Record<ActionSignal, { label: T; why: T; cls: string }> = {
+  sell: { label: { en: "sell in stages", id: "jual bertahap" }, why: { en: "meets your exit rule", id: "memenuhi aturan keluar Anda" }, cls: "bg-down/15 text-down" },
+  strong_buy: { label: { en: "strong buy", id: "beli kuat" }, why: { en: "high score, below target", id: "skor tinggi, di bawah target" }, cls: "bg-up/25 text-up" },
+  buy: { label: { en: "buy", id: "beli" }, why: { en: "in the plan, below target", id: "di rencana, di bawah target" }, cls: "bg-up/15 text-up" },
+  wait: { label: { en: "wait", id: "tunggu" }, why: { en: "above fair value", id: "di atas nilai wajar" }, cls: "bg-warn/15 text-warn" },
+  enough: { label: { en: "enough", id: "cukup" }, why: { en: "already at or above target", id: "sudah mencapai target" }, cls: "" },
+  hold: { label: { en: "hold", id: "simpan" }, why: { en: "healthy but not in the plan: don't add", id: "sehat tapi tidak di rencana: jangan tambah" }, cls: "" },
+  stop: { label: { en: "stop buying", id: "stop beli" }, why: { en: "fails the screener, not time to sell yet", id: "gagal screener, belum waktunya jual" }, cls: "bg-warn/15 text-warn" },
+};
+
+/** Ranking 1: every stock that passed the screen. */
+export function RankingTable({ screen, lang }: { screen: Screen; lang: Lang }) {
+  const t = (en: string, id: string) => (lang === "id" ? id : en);
+  const rows = (screen.result?.rows ?? []).filter((r) => !r.fails.length).sort((a, b) => b.score - a.score);
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead className="text-left text-xs text-muted"><tr>
+          {["#", t("Stock", "Saham"), t("Score", "Skor"), ...PILLARS.map((p) => PILLAR[p][lang]), t("Price", "Harga")].map((h) => <th key={h} className="pb-2 pr-4 font-medium">{h}</th>)}</tr></thead>
+        <tbody className="num">{rows.map((r, i) => (
+          <tr key={r.ticker} className="border-t border-border">
+            <td className="py-1.5 pr-4 text-muted">{i + 1}</td><td className="pr-4 font-sans font-semibold">{r.ticker}</td>
+            <td className="pr-4 font-semibold">{num(r.score, 0)}</td>
+            {PILLARS.map((p) => <td key={p} className="pr-4 text-muted">{r.pillars[p] == null ? "–" : num(r.pillars[p], 0)}</td>)}
+            <td className="font-sans">{r.zone ? <Badge cls={ZONE_CLS[r.zone]}>{PRICE[r.zone][lang]}</Badge> : "–"}</td>
+          </tr>))}</tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Ranking 2 against what is held: one signal per stock, most urgent first. */
+export function ActionTable({ actions, lang }: { actions: Actions; lang: Lang }) {
+  const t = (en: string, id: string) => (lang === "id" ? id : en);
+  if (!actions.rows.length) return <p className="text-sm">{t("No signals yet: run the screener first.", "Belum ada sinyal: jalankan screener dulu.")}</p>;
+  return (
+    <div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-muted"><tr>
+            <th className="pb-2 pr-4 font-medium">{t("Stock", "Saham")}</th><th className="pb-2 pr-4 font-medium">{t("Signal", "Sinyal")}</th>
+            <th className="pb-2 pr-4 text-right font-medium">{t("Final score", "Skor akhir")}</th><th className="pb-2 pr-4 text-right font-medium">Target</th>
+            <th className="pb-2 pr-4 text-right font-medium">{actions.source === "bibit" ? t("Your Bibit", "Bibit Anda") : "Paper"}</th><th className="pb-2 font-medium">{t("Price", "Harga")}</th></tr></thead>
+          <tbody>{actions.rows.map((r) => (
+            <tr key={r.ticker} className="border-t border-border">
+              <td className="py-2 pr-4 font-semibold">{r.ticker}</td>
+              <td className="py-2 pr-4"><Badge cls={`inline-block ${SIGNAL[r.signal].cls}`}>{SIGNAL[r.signal].label[lang]}</Badge> <span className="text-xs text-muted">{SIGNAL[r.signal].why[lang]}</span></td>
+              <td className="num py-2 pr-4 text-right" title={r.score != null ? `${t("before the ownership points", "sebelum poin kepemilikan")}: ${num(r.score, 0)}` : undefined}>{num(r.final, 0)}</td>
+              <td className="num py-2 pr-4 text-right">{r.in_plan ? `${num(r.target_pct, 1)}%` : "–"}</td>
+              <td className="num py-2 pr-4 text-right">{r.owned ? `${num(r.held_pct, 1)}%` : "–"}</td>
+              <td className="py-2">{r.zone ? <Badge cls={ZONE_CLS[r.zone]}>{PRICE[r.zone][lang]}</Badge> : "–"}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>
+      <p className="mt-3 max-w-prose text-xs text-muted">{t(
+        "Signals apply your own rules; they are not financial advice. In our 2024–2026 test, 3–14% of buy signals fell more than 20% within 6 months, against 33% of stocks that failed the filter. A higher average return is not proven, and there were too few cases to test the sell signal. The app never trades your Bibit account.",
+        "Sinyal menerapkan aturan Anda sendiri; bukan nasihat keuangan. Di uji kami untuk 2024–2026, 3–14% sinyal beli turun lebih dari 20% dalam 6 bulan, dibanding 33% untuk saham yang gagal filter. Rata-rata hasil yang lebih tinggi belum terbukti, dan kasus untuk menguji sinyal jual terlalu sedikit. Aplikasi tidak pernah bertransaksi di akun Bibit Anda.")}</p>
+    </div>
+  );
+}
+
+const LIMITS: [Exclude<keyof Scoring, "weights">, string][] = [
+  ["own_bonus", "Points for a stock you own"], ["strong", "Strong buy from score"], ["weak", "Too weak for the plan below"], ["gap", "Points more needed to replace a plan stock"],
+];
+
+export function ScoringPanel({ screen, onSaved }: { screen: Screen; onSaved: (s: Screen) => void }) {
+  const [cfg, setCfg] = useState(screen.scoring);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const total = Object.values(cfg.weights).reduce((a, b) => a + b, 0) || 1;
+  const send = async (reset: boolean) => {
+    setBusy(true);
+    try {
+      const s = await api<Screen>("/scoring", reset ? { method: "DELETE" } : { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(cfg) });
+      setCfg(s.scoring); onSaved(s); setMsg(reset ? "Tested defaults restored. The plan was chosen again." : "Saved. The plan was chosen again with these weights.");
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy(false);
+  };
+  const input = (value: number, set: (n: number) => void, label: string) => (
+    <label key={label} className="flex items-center justify-between gap-3 py-1 text-sm"><span>{label}</span>
+      <input type="number" min={0} max={100} value={value} onChange={(e) => set(Math.max(0, Number(e.target.value)))}
+        className="num w-20 shrink-0 rounded-md border border-border bg-panel-2 px-2 py-1 text-right" /></label>
+  );
+  return (
+    <Panel title="Scoring weights">
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        {PILLARS.map((p) => (
+          <div key={p}>
+            <h3 className="mb-1 text-sm font-semibold">{PILLAR[p].en} <span className="num text-muted">{num(screen.pillars[p].reduce((a, k) => a + cfg.weights[k], 0) / total * 100, 0)}%</span></h3>
+            {screen.pillars[p].map((k) => input(cfg.weights[k], (n) => setCfg({ ...cfg, weights: { ...cfg.weights, [k]: n } }), CRITERION[k].en))}
+          </div>
+        ))}
+        <div>
+          <h3 className="mb-1 text-sm font-semibold">Limits</h3>
+          {LIMITS.map(([k, label]) => input(cfg[k], (n) => setCfg({ ...cfg, [k]: n }), label))}
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Btn variant="primary" busy={busy} onClick={() => send(false)}>Save and rank again</Btn>
+        <Btn busy={busy} onClick={() => send(true)}>Restore tested defaults</Btn>
+        {msg && <span className="text-sm text-accent">{msg}</span>}
+      </div>
+      <p className="mt-3 max-w-prose text-xs text-muted">Weights are relative; they don&apos;t have to add up to 100. Saving picks the plan from scratch and changes what the monthly DCA buys,
+        but sells nothing. The test results in docs/RESEARCH.md only hold for the defaults. Tuning weights to the latest winners usually makes results worse.</p>
+    </Panel>
+  );
+}

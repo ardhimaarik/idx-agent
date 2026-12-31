@@ -69,8 +69,8 @@ const SECTIONS: Section[] = [
     id: "plan",
     title: { en: "2. Plan", id: "2. Plan (Rencana)" },
     what: {
-      en: "Your long-term plan at a glance: the five buckets (Core, Defensive, Cyclical, Value, Reserve), each holding against its target, sector limits, the reserve ladder, and data health.",
-      id: "Ringkasan rencana jangka panjang: lima kelompok (Core, Defensive, Cyclical, Value, Reserve), tiap saham dibanding targetnya, batas sektor, tangga dana cadangan, dan kesehatan data.",
+      en: "Your long-term plan at a glance: the groups (Core, Defensive, Cyclical, Reserve), each holding against its target, sector limits, the reserve ladder, and data health.",
+      id: "Ringkasan rencana jangka panjang: kelompoknya (Core, Defensive, Cyclical, Reserve), tiap saham dibanding targetnya, batas sektor, tangga dana cadangan, dan kesehatan data.",
     },
     steps: {
       en: [
@@ -175,31 +175,31 @@ const SECTIONS: Section[] = [
       ],
     },
     tip: {
-      en: "A stock outside the model portfolio must sit on the watchlist for 90 days before the first buy.",
-      id: "Saham di luar portofolio model harus ada di watchlist selama 90 hari sebelum pembelian pertama.",
+      en: "A stock outside the plan must sit on the watchlist for 90 days before the first buy.",
+      id: "Saham di luar rencana harus ada di watchlist selama 90 hari sebelum pembelian pertama.",
     },
   },
   {
     id: "screener",
-    title: { en: "6. Screener (finding new stocks)", id: "6. Screener (mencari saham baru)" },
+    title: { en: "6. Screener (building the plan)", id: "6. Screener (membentuk rencana)" },
     what: {
-      en: "Scans every stock on the official Shariah list (DES) for liquidity, size, profitability (ROE), cash flow, debt and valuation, and ranks the passing ones cheapest first. It runs by itself on the first Monday of June and December.",
-      id: "Memindai semua saham di Daftar Efek Syariah (DES) berdasarkan likuiditas, ukuran, profitabilitas (ROE), arus kas, utang, dan valuasi, lalu mengurutkan yang lolos dari yang paling murah. Berjalan otomatis setiap Senin pertama bulan Juni dan Desember.",
+      en: "Scans every stock on the official Shariah list (DES) for liquidity, size, profitability (ROE), cash flow, debt and valuation, then scores the passing ones. The best 12 become your plan. It runs by itself on the first Monday of June and December.",
+      id: "Memindai semua saham di Daftar Efek Syariah (DES) berdasarkan likuiditas, ukuran, profitabilitas (ROE), arus kas, utang, dan valuasi, lalu memberi skor yang lolos. 12 terbaik menjadi rencana Anda. Berjalan otomatis setiap Senin pertama bulan Juni dan Desember.",
     },
     steps: {
       en: [
         "Open Screener and press \"Run screen\" (takes a few minutes; you can leave the page).",
         "Read the table: passing stocks only. Tick \"show stocks that failed\" to see why others failed.",
         "Click a ticker to study it on its stock page, and run AI research if you're interested.",
-        "Press \"Watch\" to start the 90-day watchlist wait. Nothing is bought automatically.",
-        "After 90 days, if you still like it, add it to plan/model_portfolio.csv with a target weight.",
+        "Final = the company score plus points if you own the stock. Hover Moat, Health or Value to see the points per criterion. Change the weights under \"Scoring weights\".",
+        "A plan stock stays until it fails a check, scores under 45, or another scores at least 15 points more. For a stock outside the plan, press \"Watch\": you can buy it yourself after 90 days.",
       ],
       id: [
         "Buka Screener lalu tekan \"Run screen\" (butuh beberapa menit; halaman boleh ditinggal).",
         "Baca tabelnya: hanya saham yang lolos. Centang \"show stocks that failed\" untuk melihat alasan yang lain gagal.",
         "Klik ticker untuk mempelajarinya di halaman saham, dan jalankan riset AI bila tertarik.",
-        "Tekan \"Watch\" untuk memulai masa tunggu 90 hari di watchlist. Tidak ada yang dibeli otomatis.",
-        "Setelah 90 hari, bila masih yakin, tambahkan ke plan/model_portfolio.csv dengan bobot targetnya.",
+        "Final = skor perusahaan ditambah poin bila Anda memiliki sahamnya. Arahkan kursor ke Moat, Health, atau Value untuk melihat nilai per kriteria. Bobotnya bisa diubah di \"Scoring weights\".",
+        "Saham rencana bertahan sampai gagal cek, skornya di bawah 45, atau ada yang skornya minimal 15 poin lebih tinggi. Untuk saham di luar rencana, tekan \"Watch\": Anda bisa membelinya sendiri setelah 90 hari.",
       ],
     },
   },
@@ -315,15 +315,15 @@ const SECTIONS: Section[] = [
     steps: {
       en: [
         "Above fair value: the monthly DCA skips it and the money goes to other stocks (or stays as cash). After 6 skipped months in a row it is bought again.",
-        "Fails the screener: no new buys. Nothing is sold yet.",
-        "Fails the next half-yearly screen too: when the price is at or above fair value, a 7-day cooling-off starts, then a third is proposed for sale, at most once a month and one stock per quarter. You still approve each sale.",
+        "Fails the screener, or is replaced in the plan by a stock scoring at least 15 points more: no new buys. Nothing is sold yet.",
+        "The next half-yearly screen agrees: when the price is at or above fair value, a 7-day cooling-off starts, then a third is proposed for sale, at most once a month and one stock per quarter. You still approve each sale.",
         "Still held after a year of failing: you get an alert to review the thesis by hand.",
         "Off the Shariah list (DES): sold within 30 days whatever the price.",
       ],
       id: [
         "Di atas nilai wajar: DCA bulanan melewatinya, uangnya ke saham lain (atau tetap jadi kas). Setelah 6 bulan berturut-turut dilewati, saham itu dibeli lagi.",
-        "Gagal screener: tidak ada pembelian baru. Belum ada yang dijual.",
-        "Gagal lagi di screener setengah tahun berikutnya: saat harga di atau di atas nilai wajar, masa tenang 7 hari dimulai, lalu sepertiga posisi diusulkan untuk dijual, maksimal sebulan sekali dan satu saham per kuartal. Setiap penjualan tetap menunggu persetujuan Anda.",
+        "Gagal screener, atau diganti di rencana oleh saham yang skornya minimal 15 poin lebih tinggi: tidak ada pembelian baru. Belum ada yang dijual.",
+        "Screener setengah tahun berikutnya hasilnya masih sama: saat harga di atau di atas nilai wajar, masa tenang 7 hari dimulai, lalu sepertiga posisi diusulkan untuk dijual, maksimal sebulan sekali dan satu saham per kuartal. Setiap penjualan tetap menunggu persetujuan Anda.",
         "Masih dipegang setelah setahun gagal: Anda mendapat peringatan untuk meninjau tesisnya sendiri.",
         "Keluar dari daftar syariah (DES): dijual dalam 30 hari, berapa pun harganya.",
       ],

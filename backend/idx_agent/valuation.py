@@ -1,14 +1,14 @@
 """Fair value, buy zones and the deck's two quantitative exit triggers.
 
 Model (from the strategy deck):
-  - relative: median PER over ~5 years (year-end close ÷ that year's EPS) × trailing EPS; cyclical/value
+  - relative: median PER over ~5 years (year-end close ÷ that year's EPS) × trailing EPS; cyclical
     stocks use average EPS over the years instead (earnings swing with the cycle); no relative value when
     the median PER is above MAX_USABLE_PE (earnings too small to mean anything);
   - DCF: 10 years, WACC 11% (deck 10–12%), terminal growth 4%; base FCF = average of the last 3 years;
     growth = EPS CAGR clamped to 0–10% for years 1–5, fading linearly to 4% by year 10; equity value is
     scaled to the owners' share of profit (net income ÷ (net income + minority interests));
   - fair value = the lower of the two (conservative; calibrated 2026-12-31 against analyst targets);
-  - buy zone: ≤85% of fair value for core/defensive, ≤70% for cyclical/value;
+  - buy zone: ≤85% of fair value, ≤70% for cyclical sectors (shariah.CYCLICAL_SECTORS);
   - OVERVALUATION trigger: PER > 2× its 5-year average;
   - DEBT trigger: net debt / EBITDA > 4× and interest cover (EBIT / interest) < 3×.
 Banks (sector Financials) get no DCF or debt ratios: those don't describe a bank.
@@ -23,7 +23,7 @@ from . import data, shariah
 
 WACC, TERMINAL, YEARS = 0.11, 0.04, 10
 MAX_USABLE_PE = 40
-BUY_ZONE = {"core": 0.85, "defensive": 0.85, "cyclical": 0.70, "value": 0.70}
+BUY_ZONE = {"core": 0.85, "cyclical": 0.70}
 
 
 def eps_cagr(eps: dict[int, float]) -> float | None:
@@ -65,7 +65,8 @@ def _value(ticker: str) -> dict:
         out["notes"].append("no financial statements from Yahoo Finance")
         return out
     bank = shariah.sector_of(t) == "Financials"
-    bucket = shariah.bucket_of(t) or "value"
+    # by the kind of business, never by plan membership: a stock must not get a better value for being picked
+    bucket = "cyclical" if shariah.is_cyclical(t) else "core"
 
     hist = data.history(t, period="10y")
     closes = {}
@@ -77,7 +78,7 @@ def _value(ticker: str) -> dict:
     pe_med = statistics.median(pes.values()) if pes else None
     eps_ttm = fin.get("eps_ttm") or fin["eps"][max(fin["eps"])]
     pe_now = out["price"] / eps_ttm if out["price"] and eps_ttm and eps_ttm > 0 else None
-    eps_rel = statistics.mean(fin["eps"].values()) if bucket in ("cyclical", "value") else eps_ttm
+    eps_rel = statistics.mean(fin["eps"].values()) if bucket == "cyclical" else eps_ttm
     out.update(eps_ttm=eps_ttm, pe_now=pe_now, pe_avg5=pe_avg, pe_median=pe_med, pe_years=len(pes), relative_fair=None)
     if pe_med and pe_med > MAX_USABLE_PE:
         out["notes"].append(f"median PER {pe_med:.0f}× (earnings near zero): no PER-based value")
@@ -118,7 +119,7 @@ def _value(ticker: str) -> dict:
 
     fair = min((x for x in (out["dcf_fair"], out["relative_fair"]) if x and x > 0), default=None)
     out["fair"] = fair
-    out["buy_below"] = fair * BUY_ZONE.get(bucket, 0.70) if fair else None
+    out["buy_below"] = fair * BUY_ZONE[bucket] if fair else None
     out["discount_pct"] = (out["price"] / fair - 1) * 100 if fair and out["price"] else None
     out["zone"] = (None if not fair or not out["price"] else "buy" if out["price"] <= out["buy_below"]
                    else "fair" if out["price"] <= fair else "above fair")

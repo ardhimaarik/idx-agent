@@ -24,9 +24,9 @@ def test_banks_skip_cash_flow_and_debt_tests():
     assert sc.evaluate(GOOD_INFO, {"fcf": {}}, {**GOOD_VAL, "nd_ebitda": None}, value60=8e9, bank=True) == []
 
 
-def test_rank_puts_passing_cheapest_first():
-    rows = [{"ticker": "A", "fails": [], "discount_pct": -10.0}, {"ticker": "B", "fails": ["x"], "discount_pct": -60.0},
-            {"ticker": "C", "fails": [], "discount_pct": -40.0}]
+def test_rank_puts_passing_best_score_first():
+    rows = [{"ticker": "A", "fails": [], "final": 40.0}, {"ticker": "B", "fails": ["x"], "final": 90.0},
+            {"ticker": "C", "fails": [], "final": 70.0}]
     assert [r["ticker"] for r in sc.rank(rows)] == ["C", "A", "B"]
 
 
@@ -56,3 +56,31 @@ def test_watch_adds_universe_row_and_keeps_watch_date(tmp_path, monkeypatch):
     import pytest
     with pytest.raises(ValueError, match="not on the current DES"):
         sc.watch("ZZZZ")
+
+
+def test_funnel_stops_each_stock_at_its_first_failed_stage():
+    bad = sc.evaluate({"marketCap": 1e12, "returnOnEquity": 0.01}, {"fcf": {2025: -1}}, {"nd_ebitda": 9}, 1e9, False)
+    prefixes = tuple(p for _, ps in sc.STAGES for p in ps)
+    assert len(bad) == 6 and all(f.startswith(prefixes) for f in bad)  # every reason belongs to a stage
+    rows = [{"ticker": "AAAA", "fails": [], "zone": "buy"}, {"ticker": "BBBB", "fails": bad[2:], "zone": None},
+            {"ticker": "CCCC", "fails": bad[3:4], "zone": "fair"}, {"ticker": "DDDD", "fails": [], "zone": "above fair"}]
+    f = sc.funnel(rows)
+    assert [(s["id"], s["left"], s["stopped"]) for s in f["stages"]] == [
+        ("liquid", 4, []), ("business", 3, ["BBBB"]), ("audit", 2, ["CCCC"]), ("value", 2, [])]
+    assert f["zones"] == {"buy": 1, "fair": 0, "above fair": 1}
+
+
+
+def test_roe_combines_the_four_year_average_with_the_latest_year():
+    fin = {**GOOD_FIN, "net_income": {y: 20.0 for y in range(2021, 2026)}, "equity": {y: 100.0 for y in range(2022, 2026)}}
+    assert sc.roe_average(fin) == 0.2
+    assert sc.roe_average({"net_income": {2025: 1.0}, "equity": {2025: 5.0}}) is None  # one year is no average
+    assert 0.07 < sc.roe_combined(0.07, 0.2) < 0.2 and sc.roe_combined(0.07, None) == 0.07
+    assert sc.evaluate({**GOOD_INFO, "returnOnEquity": 0.07}, fin, GOOD_VAL, 8e9, False) == []  # one weak year
+    assert sc.evaluate({**GOOD_INFO, "returnOnEquity": 0.12}, {**fin, "net_income": {y: 3.0 for y in range(2022, 2026)}},
+                       GOOD_VAL, 8e9, False)  # one good year doesn't hide four poor ones
+
+
+def test_a_result_without_scores_counts_as_no_screen():
+    sc.RESULT.write_text('{"rows": []}')
+    assert sc.last() is None

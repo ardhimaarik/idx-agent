@@ -143,20 +143,20 @@ export function BibitView({ openStock }: { openStock: (t: string) => void }) {
                   </tbody>
                 </table>
               </div>
-              <p className="mt-2 text-xs text-muted">Status applies the rules you chose: DES exit within 30 days (deck); a stock failing the screener gets no new
-                buys; if the next half-yearly screen fails too, it leaves in thirds, only at or above fair value, one stock per quarter after the
+              <p className="mt-2 text-xs text-muted">Status applies the rules you chose: DES exit within 30 days (deck); a stock failing the screener, or replaced in the plan by a much better score, gets no new
+                buys; if the next half-yearly screen agrees, it leaves in thirds, only at or above fair value, one stock per quarter after the
                 7-day cooling-off. It is information for your own
                 decision, not advice, and this app never trades your Bibit account.</p>
             </Panel>
             <div className="grid gap-4 lg:grid-cols-2">
-              <Panel title="Your weights vs the model portfolio">
+              <Panel title="Your weights vs the plan">
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs uppercase tracking-wider text-muted"><tr><th className="pb-2 font-medium">Ticker</th><th className="pb-2 font-medium">Target</th><th className="pb-2 font-medium">In Bibit</th><th className="pb-2 font-medium">Gap</th></tr></thead>
                   <tbody className="num">{s.plan.map((p) => (
                     <tr key={p.ticker} className="border-t border-border"><td className="py-1 font-sans font-semibold">{p.ticker}</td><td>{num(p.target_pct, 1)}%</td>
                       <td>{num(p.held_pct, 1)}%</td><td className={tone(p.held_pct - p.target_pct)}>{num(p.held_pct - p.target_pct, 1)} pp</td></tr>))}</tbody>
                 </table>
-                <p className="mt-2 text-xs text-muted">Targets are the model&apos;s stock weights rescaled to 100% of stocks.</p>
+                <p className="mt-2 text-xs text-muted">Targets are the plan&apos;s stock weights rescaled to 100% of stocks.</p>
               </Panel>
               <Panel title="Closed positions">
                 {s.closed.length === 0 ? <p className="text-sm text-muted">None.</p> : (

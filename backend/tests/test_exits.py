@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 from sqlmodel import select
 
-from idx_agent import bibit, broker, dca, exits, guards, proposals, screener, shariah, valuation
+from idx_agent import bibit, broker, dca, exits, guards, picker, proposals, screener, shariah, valuation
 from idx_agent.db import (DcaPause, ExitWatch, JournalEntry, Order, Position, Proposal, aware, now_wib, session)
 
 
@@ -37,7 +37,7 @@ def _positions():
 
 def screen(days_ago=0, failing=("UNTR",)):
     screener.RESULT.write_text(json.dumps({
-        "ran_at": (now_wib() - timedelta(days=days_ago)).isoformat(),
+        "criteria": list(picker.SCALES), "ran_at": (now_wib() - timedelta(days=days_ago)).isoformat(),
         "rows": [{"ticker": t, "fails": ["ROE 7% < 10%"] if t in failing else []}
                  for t in {*shariah.targets(), "UNTR"}]}))
 
@@ -76,7 +76,7 @@ def test_passing_again_clears_it(world):
     screen(days_ago=170)
     exits.run()
     screen(failing=())
-    assert any("passes the screener again" in x for x in exits.run())
+    assert any("no exit reason any more" in x for x in exits.run())
     assert exits.watched() == {}
 
 
