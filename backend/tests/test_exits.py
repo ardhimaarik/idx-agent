@@ -154,3 +154,25 @@ def test_a_finished_screen_updates_the_watch_list_at_once(world, monkeypatch):
     assert set(shariah.targets()) <= set(exits.watched())
     screen(failing=())
     exits.sync()
+
+
+def test_the_bibit_page_works_with_a_failing_stock_and_no_usable_screen(world, monkeypatch):
+    """Right after an update the last screen can be in an old format, while earlier failures are still on record."""
+    import pandas as pd
+    from datetime import date
+
+    from idx_agent import data
+    screen()
+    exits.sync()
+    assert "UNTR" in exits.watched()
+    screener.RESULT.write_text(json.dumps({"ran_at": now_wib().isoformat(), "rows": []}))  # no criteria: old format
+    days = pd.date_range("2026-01-01", periods=40)
+    prices = pd.DataFrame({"close": 24_000.0}, index=days)
+    monkeypatch.setattr(data, "history_many", lambda ts, period: {t: prices for t in ts})
+    monkeypatch.setattr(data, "history", lambda t, period: prices)
+    monkeypatch.setattr(screener, "des_codes", lambda: ["UNTR"])
+    bibit.store([{"date": date(2026, 1, 5), "ticker": "UNTR", "kind": "BUY", "shares": 100, "price": 24_000.0, "value": 2_400_000.0}])
+    try:
+        assert bibit.summary()["positions"][0]["screen"] == "unknown"
+    finally:
+        bibit.clear()

@@ -321,7 +321,7 @@ def summary() -> dict:
                  des=None if des is None else t in des, screen=scr, screen_fails=[failing[t].reasons] if scr == "replaced" else sr["fails"] if sr else [],
                  target_pct=targets[t].target_pct / total_target * 100 if t in targets else 0.0)
         b["status"] = status(des=b["des"] is not False, screen=scr, in_model=b["in_model"], zone=b["zone"],
-                             weight_pct=b["weight_pct"], confirmed=t in failing and exits.confirmed(
+                             weight_pct=b["weight_pct"], confirmed=screen is not None and t in failing and exits.confirmed(
                                  failing[t], datetime.fromisoformat(screen["ran_at"])))
     plan = [{"ticker": t, "target_pct": x.target_pct / total_target * 100,
              "held_pct": pos["open"][t]["weight_pct"] if t in pos["open"] else 0.0} for t, x in targets.items()]
